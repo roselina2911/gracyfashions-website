@@ -1,0 +1,76 @@
+import type { Config } from "tailwindcss";
+
+export default {
+  content: [
+    "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
+    "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
+    "./src/app/**/*.{js,ts,jsx,tsx,mdx}",
+  ],
+  theme: {
+    extend: {
+      colors: {
+        heading: '#4d103a',
+        burgundy: {
+          50: '#fef2f4',
+          100: '#fce7eb',
+          200: '#f9d0d9',
+          300: '#f5a8b8',
+          400: '#ed7491',
+          500: '#e0496d',
+          600: '#6b3854',
+          700: '#5a2f45',
+          800: '#4d2639',
+          900: '#421f33',
+        },
+        beige: {
+          50: '#fdfcfb',
+          100: '#f9f7f4',
+          200: '#f4f0ea',
+          300: '#e8e0d5',
+          400: '#d4c4b0',
+          500: '#c9b79c',
+          600: '#b39f7e',
+          700: '#9a8566',
+          800: '#7e6d56',
+          900: '#685a48',
+        },
+        ivory: {
+          50: '#fffff8',
+          100: '#fffef0',
+          200: '#fefcdc',
+          300: '#fdf9c3',
+          400: '#fcf5a1',
+          500: '#faf088',
+          600: '#f5e76c',
+          700: '#e8d24f',
+          800: '#d4b63a',
+          900: '#b89628',
+        },
+        softgold: {
+          50: '#fdfbf7',
+          100: '#faf5eb',
+          200: '#f5ecd7',
+          300: '#ecdab5',
+          400: '#e0c58f',
+          500: '#d4af6f',
+          600: '#c49856',
+          700: '#a67e44',
+          800: '#89673a',
+          900: '#705533',
+        },
+        pastel: {
+          pink: '#fde4e9',
+          peach: '#fee5d9',
+          lavender: '#e8dff5',
+          mint: '#dff5e8',
+          sage: '#e5f0e3',
+        },
+      },
+      fontFamily: {
+        serif: ['Playfair Display', 'Georgia', 'serif'],
+        sans: ['Inter', 'system-ui', 'sans-serif'],
+      },
+    },
+  },
+  plugins: [],
+} satisfies Config;

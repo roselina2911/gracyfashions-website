@@ -1,0 +1,67 @@
+﻿<!DOCTYPE html>
+<html>
+<head>
+    <title>Reset Database - GracyFashions</title>
+    <style>
+        body { font-family: Arial; max-width: 600px; margin: 50px auto; padding: 20px; }
+        h1 { color: #4d103a; }
+        input, button { padding: 12px; margin: 10px 0; width: 100%; font-size: 16px; }
+        button { background: #c7a15c; color: white; border: none; cursor: pointer; border-radius: 8px; }
+        button:hover { background: #b08f4a; }
+        .warning { background: #fff3cd; padding: 15px; border-radius: 8px; margin: 20px 0; }
+        .success { background: #d4edda; padding: 15px; border-radius: 8px; margin: 20px 0; display: none; }
+        .error { background: #f8d7da; padding: 15px; border-radius: 8px; margin: 20px 0; display: none; }
+    </style>
+</head>
+<body>
+    <h1> Reset Database</h1>
+    <div class="warning">
+        <strong> Warning:</strong> This will permanently delete ALL test orders from the database. Product inventory will need to be manually reset if needed.
+    </div>
+    
+    <input type="password" id="password" placeholder="Enter Admin Password" />
+    <button onclick="resetDatabase()">Clear All Orders</button>
+    
+    <div id="success" class="success"></div>
+    <div id="error" class="error"></div>
+
+    <script>
+        async function resetDatabase() {
+            const password = document.getElementById('password').value;
+            const successDiv = document.getElementById('success');
+            const errorDiv = document.getElementById('error');
+            
+            successDiv.style.display = 'none';
+            errorDiv.style.display = 'none';
+            
+            if (!password) {
+                errorDiv.textContent = 'Please enter admin password';
+                errorDiv.style.display = 'block';
+                return;
+            }
+            
+            try {
+                const response = await fetch('/api/admin/reset', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ password })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    successDiv.textContent = ' ' + data.message;
+                    successDiv.style.display = 'block';
+                    document.getElementById('password').value = '';
+                } else {
+                    errorDiv.textContent = ' ' + data.error;
+                    errorDiv.style.display = 'block';
+                }
+            } catch (error) {
+                errorDiv.textContent = ' Error: ' + error.message;
+                errorDiv.style.display = 'block';
+            }
+        }
+    </script>
+</body>
+</html>
