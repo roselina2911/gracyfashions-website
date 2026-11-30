@@ -3,10 +3,11 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CreditCard, Wallet, ArrowLeft } from 'lucide-react';
+import { CreditCard, Wallet, ArrowLeft, Tag, X } from 'lucide-react';
 import { motion } from 'framer-motion';
 import Navbar from '@/components/Navbar';
 import { FadeIn } from '@/components/animations';
+import { refreshCartPrices } from '@/lib/cartClient';
 
 interface CartItem {
   _id: string;
@@ -15,6 +16,7 @@ interface CartItem {
   category?: string;
   price: number;
   quantity: number;
+  selectedColor?: string;
 }
 
 export default function CheckoutPage() {
@@ -30,12 +32,41 @@ export default function CheckoutPage() {
     pincode: '',
   });
   const [paymentMethod, setPaymentMethod] = useState<'cod' | 'online'>('online');
+  const [whatsappOptIn, setWhatsappOptIn] = useState(true);
+
+  // Logged-in customers: fill in their saved details
+  useEffect(() => {
+    fetch('/api/account/me')
+      .then((r) => r.json())
+      .then((d) => {
+        const me = d?.data;
+        if (!me) return;
+        setFormData((f) => ({
+          name: f.name || me.name || '',
+          email: f.email || me.email || '',
+          phone: f.phone || String(me.phone || '').slice(-10),
+          address: f.address || me.address?.address || '',
+          city: f.city || me.address?.city || '',
+          state: f.state || me.address?.state || '',
+          pincode: f.pincode || me.address?.pincode || '',
+        }));
+      })
+      .catch(() => {});
+  }, []);
   const [loading, setLoading] = useState(false);
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discountAmount: number } | null>(null);
+  const [couponError, setCouponError] = useState('');
+  const [couponLoading, setCouponLoading] = useState(false);
 
   useEffect(() => {
     const stored = localStorage.getItem('cart');
     if (stored) {
       setCartItems(JSON.parse(stored));
+      refreshCartPrices().then((fresh) => {
+        if (fresh.length) setCartItems(fresh);
+        else router.push('/cart');
+      });
     } else {
       router.push('/cart');
     }
@@ -43,6 +74,42 @@ export default function CheckoutPage() {
 
   const getTotal = () => {
     return cartItems.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+  };
+
+  const getFinalTotal = () => {
+    return Math.max(0, getTotal() - (appliedCoupon?.discountAmount || 0));
+  };
+
+  const handleApplyCoupon = async () => {
+    if (!couponInput.trim()) return;
+    setCouponLoading(true);
+    setCouponError('');
+
+    try {
+      const res = await fetch('/api/coupons/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: couponInput.trim(), cartTotal: getTotal() }),
+      });
+      const data = await res.json();
+
+      if (data.success) {
+        setAppliedCoupon({ code: data.data.code, discountAmount: data.data.discountAmount });
+      } else {
+        setAppliedCoupon(null);
+        setCouponError(data.error || 'Invalid coupon');
+      }
+    } catch {
+      setCouponError('Could not validate coupon. Please try again.');
+    } finally {
+      setCouponLoading(false);
+    }
+  };
+
+  const removeCoupon = () => {
+    setAppliedCoupon(null);
+    setCouponInput('');
+    setCouponError('');
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -59,8 +126,11 @@ export default function CheckoutPage() {
     const orderData = {
       customerDetails: formData,
       cartItems,
-      total: getTotal(),
-      paymentMethod
+      total: getFinalTotal(),
+      couponCode: appliedCoupon?.code,
+      discountAmount: appliedCoupon?.discountAmount || 0,
+      paymentMethod,
+      whatsappOptIn,
     };
     localStorage.setItem('orderData', JSON.stringify(orderData));
 
@@ -90,12 +160,16 @@ export default function CheckoutPage() {
           productCode: item.productCode,
           productName: item.name,
           category: item.category || 'all',
+          selectedColor: item.selectedColor,
           quantity: item.quantity,
           price: item.price,
           subtotal: item.price * item.quantity
         })),
-        totalAmount: getTotal(),
+        totalAmount: getFinalTotal(),
+        couponCode: appliedCoupon?.code,
+        discountAmount: appliedCoupon?.discountAmount || 0,
         paymentMethod,
+        whatsappOptIn,
         paymentStatus: 'pending',
         status: 'pending'
       };
@@ -123,11 +197,14 @@ export default function CheckoutPage() {
           products: cartItems.map(item => ({
             productCode: item.productCode,
             productName: item.name,
+            selectedColor: item.selectedColor,
             quantity: item.quantity,
             price: item.price,
             subtotal: item.price * item.quantity
           })),
-          totalAmount: getTotal(),
+          totalAmount: data.data.totalAmount,
+          couponCode: data.data.couponCode,
+          discountAmount: data.data.discountAmount || 0,
           paymentMethod: paymentMethod
         };
 
@@ -136,7 +213,7 @@ export default function CheckoutPage() {
         localStorage.removeItem('orderData');
         router.push('/order-success');
       } else {
-        alert('Failed to place order. Please try again.');
+        alert(data.error || 'Failed to place order. Please try again.');
         setLoading(false);
       }
     } catch (error) {
@@ -180,7 +257,11 @@ export default function CheckoutPage() {
                   </div>
                   <div>
                     <label className="block text-burgundy-700 mb-2 text-sm font-medium">Phone Number *</label>
-                    <input type="tel" name="phone" required value={formData.phone} onChange={handleInputChange} className={inputClass} placeholder="10-digit phone number" />
+                    <input type="tel" name="phone" required value={formData.phone} onChange={handleInputChange} className={inputClass} placeholder="10-digit WhatsApp number" />
+                    <label className="flex items-center gap-2 mt-2 text-xs text-burgundy-700">
+                      <input type="checkbox" checked={whatsappOptIn} onChange={(e) => setWhatsappOptIn(e.target.checked)} />
+                      Send order updates & tracking on WhatsApp
+                    </label>
                   </div>
                   <div className="md:col-span-2">
                     <label className="block text-burgundy-700 mb-2 text-sm font-medium">Email</label>
@@ -263,12 +344,15 @@ export default function CheckoutPage() {
                 <h2 className="font-serif text-2xl text-heading mb-6">Order Summary</h2>
 
                 <div className="space-y-3 mb-6 max-h-64 overflow-y-auto">
-                  {cartItems.map((item) => (
-                    <div key={item._id} className="border-b border-beige-100 pb-2">
+                  {cartItems.map((item, idx) => (
+                    <div key={`${item._id}__${item.selectedColor || ''}__${idx}`} className="border-b border-beige-100 pb-2">
                       <div className="flex justify-between text-sm mb-1">
                         <span className="text-burgundy-900 font-medium truncate mr-2">{item.name}</span>
                         <span className="text-xs bg-beige-100 text-burgundy-600 px-2 py-0.5 rounded font-mono">#{item.productCode}</span>
                       </div>
+                      {item.selectedColor && (
+                        <div className="text-xs text-burgundy-600 mb-1">Color: <span className="font-medium">{item.selectedColor}</span></div>
+                      )}
                       <div className="flex justify-between text-sm text-burgundy-600">
                         <span>₹{item.price.toLocaleString()} x {item.quantity}</span>
                         <span className="font-medium">₹{(item.price * item.quantity).toLocaleString()}</span>
@@ -277,18 +361,61 @@ export default function CheckoutPage() {
                   ))}
                 </div>
 
+                {/* Coupon */}
+                <div className="border-t border-beige-200 pt-4 mb-2">
+                  {appliedCoupon ? (
+                    <div className="flex items-center justify-between bg-green-50 border border-green-200 rounded-xl px-3 py-2">
+                      <div className="flex items-center gap-2 text-sm text-green-700">
+                        <Tag className="w-4 h-4" />
+                        <span className="font-medium">{appliedCoupon.code}</span>
+                        <span>applied</span>
+                      </div>
+                      <button type="button" onClick={removeCoupon} className="text-green-700 hover:text-green-900">
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={couponInput}
+                          onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                          placeholder="Have a coupon?"
+                          className="flex-1 px-3 py-2 border border-beige-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-softgold-400"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleApplyCoupon}
+                          disabled={couponLoading || !couponInput.trim()}
+                          className="px-4 py-2 bg-heading text-white rounded-xl text-sm font-medium hover:bg-burgundy-800 disabled:opacity-50"
+                        >
+                          {couponLoading ? 'Checking...' : 'Apply'}
+                        </button>
+                      </div>
+                      {couponError && <p className="text-xs text-red-600 mt-1">{couponError}</p>}
+                    </div>
+                  )}
+                </div>
+
                 <div className="border-t border-beige-200 pt-4 space-y-2">
                   <div className="flex justify-between text-burgundy-600 text-sm">
                     <span>Subtotal ({cartItems.reduce((sum, item) => sum + item.quantity, 0)} items)</span>
                     <span>₹{getTotal().toLocaleString()}</span>
                   </div>
+                  {appliedCoupon && (
+                    <div className="flex justify-between text-green-700 text-sm">
+                      <span>Coupon discount ({appliedCoupon.code})</span>
+                      <span>-₹{appliedCoupon.discountAmount.toLocaleString()}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between text-burgundy-600 text-sm">
                     <span>Shipping</span>
                     <span className="text-green-600 font-medium">Free</span>
                   </div>
                   <div className="border-t border-beige-200 pt-3 flex justify-between text-xl font-semibold text-heading">
                     <span>Total</span>
-                    <span>₹{getTotal().toLocaleString()}</span>
+                    <span>₹{getFinalTotal().toLocaleString()}</span>
                   </div>
                 </div>
 

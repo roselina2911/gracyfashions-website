@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import dbConnect from '@/lib/mongodb';
 import Product from '@/models/Product';
+import { getLiveOffers, withOfferPricing } from '@/lib/pricing';
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -26,9 +27,10 @@ export async function GET(
       );
     }
 
+    const raw = request.nextUrl.searchParams.get('raw') === 'true';
     return NextResponse.json({
       success: true,
-      data: product,
+      data: raw ? product : withOfferPricing([product], await getLiveOffers())[0],
     });
   } catch (error: any) {
     return NextResponse.json(

@@ -3,9 +3,13 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
-import { ArrowRight, Sparkles, Shield, Truck, Heart, Star } from 'lucide-react';
+import Image from 'next/image';
+import { ArrowRight, Sparkles, Shield, Truck, Heart, Star, X, Flame } from 'lucide-react';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
+import OfferSpotlight from '@/components/OfferSpotlight';
+import ProductCard from '@/components/ProductCard';
+import type { ShopProduct } from '@/lib/cartClient';
 import {
   FadeIn,
   StaggerContainer,
@@ -20,12 +24,32 @@ import {
   Parallax,
 } from '@/components/animations';
 
+interface TrendingProduct {
+  _id: string;
+  name: string;
+  category: string;
+  price: number;
+  mrp?: number;
+  imageUrl: string;
+  images?: string[];
+}
+
 export default function Home() {
   const [cartCount, setCartCount] = useState(0);
+  const [trending, setTrending] = useState<TrendingProduct[]>([]);
 
   useEffect(() => {
     const cart = JSON.parse(localStorage.getItem('cart') || '[]');
     setCartCount(cart.length);
+  }, []);
+
+  useEffect(() => {
+    fetch('/api/products/recommendations?limit=8')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success) setTrending(data.data);
+      })
+      .catch(() => setTrending([]));
   }, []);
 
   return (
@@ -281,6 +305,35 @@ export default function Home() {
           </StaggerContainer>
         </div>
       </section>
+
+      <OfferSpotlight />
+
+      {/* ═══════════════ TRENDING NOW ═══════════════ */}
+      {trending.length > 0 && (
+        <section className="py-24 bg-white">
+          <div className="container mx-auto px-4 lg:px-8">
+            <FadeIn className="text-center mb-16">
+              <p className="text-sm uppercase tracking-[0.3em] text-softgold-600 font-medium mb-4 flex items-center justify-center gap-2">
+                <Flame className="w-4 h-4" /> Trending Now
+              </p>
+              <h2 className="font-serif text-4xl md:text-5xl text-heading">
+                Loved by Our Customers
+              </h2>
+            </FadeIn>
+
+            <StaggerContainer className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6" staggerDelay={0.08}>
+              {trending.slice(0, 8).map((product) => (
+                <StaggerItem key={product._id}>
+                  <ProductCard
+                    product={product as unknown as ShopProduct}
+                    onAdded={() => setCartCount(JSON.parse(localStorage.getItem('cart') || '[]').length)}
+                  />
+                </StaggerItem>
+              ))}
+            </StaggerContainer>
+          </div>
+        </section>
+      )}
 
       {/* ═══════════════ WHY GRACY FASHIONS ═══════════════ */}
       <section className="py-24 bg-white">

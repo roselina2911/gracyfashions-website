@@ -9,6 +9,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import { FadeIn, ScaleIn, MagneticButton } from '@/components/animations';
+import { refreshCartPrices, saveCart, clearCart as clearSavedCart, type CartLine } from '@/lib/cartClient';
 
 interface CartItem {
   _id: string;
@@ -18,6 +19,8 @@ interface CartItem {
   price: number;
   imageUrl: string;
   quantity: number;
+  selectedColor?: string;
+  stock?: number;
 }
 
 export default function CartPage() {
@@ -33,26 +36,68 @@ export default function CartPage() {
     if (stored) {
       setCartItems(JSON.parse(stored));
     }
+    // Re-price against live offers/stock so an old cart never shows a stale price
+    refreshCartPrices().then(async (fresh) => {
+      setCartItems(fresh);
+      // Opened from a WhatsApp cart reminder on another device: rebuild the cart from the account
+      if (fresh.length === 0 && new URLSearchParams(window.location.search).get('restore') === '1') {
+        const me = await fetch('/api/account/me').then((r) => r.json()).catch(() => null);
+        if (me && me.data === null) {
+          window.location.href = `/login?next=${encodeURIComponent('/cart?restore=1')}`;
+          return;
+        }
+        const items = me?.data?.cart || [];
+        if (!items.length) return;
+        const q = await fetch('/api/cart/quote', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items }),
+        }).then((r) => r.json()).catch(() => null);
+        const restored: CartLine[] = (q?.data?.lines || [])
+          .filter((l: any) => l.available > 0)
+          .map((l: any) => ({
+            _id: l.productId,
+            productCode: l.productCode,
+            name: l.productName,
+            category: l.category,
+            price: l.price,
+            imageUrl: l.imageUrl,
+            quantity: Math.min(l.quantity, l.available),
+            stock: l.available,
+            selectedColor: l.selectedColor,
+            offerTitle: l.offerTitle,
+          }));
+        saveCart(restored);
+        setCartItems(restored);
+      }
+    });
   };
 
-  const updateQuantity = (id: string, newQuantity: number) => {
+  // Unique row key = product id + selected color (different colors = different rows)
+  const rowKey = (item: CartItem) => `${item._id}__${item.selectedColor || ''}`;
+
+  const updateQuantity = (key: string, newQuantity: number) => {
     if (newQuantity < 1) return;
-    const updated = cartItems.map(item =>
-      item._id === id ? { ...item, quantity: newQuantity } : item
-    );
+    const updated = cartItems.map(item => {
+      if (rowKey(item) !== key) return item;
+      // Cap at this color's stock
+      const max = item.stock ?? newQuantity;
+      const capped = Math.min(newQuantity, max);
+      return { ...item, quantity: capped };
+    });
     setCartItems(updated);
-    localStorage.setItem('cart', JSON.stringify(updated));
+    saveCart(updated as CartLine[]);
   };
 
-  const removeItem = (id: string) => {
-    const updated = cartItems.filter(item => item._id !== id);
+  const removeItem = (key: string) => {
+    const updated = cartItems.filter(item => rowKey(item) !== key);
     setCartItems(updated);
-    localStorage.setItem('cart', JSON.stringify(updated));
+    saveCart(updated as CartLine[]);
   };
 
   const clearCart = () => {
     setCartItems([]);
-    localStorage.removeItem('cart');
+    clearSavedCart();
   };
 
   const getTotal = () => {
@@ -101,9 +146,11 @@ export default function CartPage() {
               {/* Cart Items */}
               <div className="lg:col-span-2 space-y-4">
                 <AnimatePresence>
-                {cartItems.map((item, index) => (
+                {cartItems.map((item, index) => {
+                  const key = rowKey(item);
+                  return (
                   <motion.div
-                    key={item._id}
+                    key={key}
                     layout
                     initial={{ opacity: 0, x: -20 }}
                     animate={{ opacity: 1, x: 0 }}
@@ -124,28 +171,33 @@ export default function CartPage() {
                       <div className="flex items-start justify-between gap-2 mb-1">
                         <h3 className="font-serif text-lg text-heading truncate">{item.name}</h3>
                         <button
-                          onClick={() => removeItem(item._id)}
+                          onClick={() => removeItem(key)}
                           className="text-burgundy-400 hover:text-red-600 p-1 flex-shrink-0 transition-colors"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
-                      <div className="flex items-center gap-2 mb-3">
+                      <div className="flex items-center gap-2 mb-2 flex-wrap">
                         <span className="text-xs text-burgundy-600 capitalize">{item.category}</span>
                         <span className="text-xs bg-beige-100 text-burgundy-600 px-2 py-0.5 rounded font-mono">#{item.productCode}</span>
+                        {item.selectedColor && (
+                          <span className="text-xs bg-heading text-white px-2 py-0.5 rounded-full">
+                            {item.selectedColor}
+                          </span>
+                        )}
                       </div>
                       <div className="flex items-center justify-between">
                         <p className="text-xl font-semibold text-softgold-700">₹{item.price.toLocaleString()}</p>
                         <div className="flex items-center gap-3 bg-beige-50 rounded-full px-3 py-1.5 border border-beige-200">
                           <button
-                            onClick={() => updateQuantity(item._id, item.quantity - 1)}
+                            onClick={() => updateQuantity(key, item.quantity - 1)}
                             className="text-burgundy-600 hover:text-heading transition-colors"
                           >
                             <Minus className="w-4 h-4" />
                           </button>
                           <span className="w-6 text-center font-medium text-sm">{item.quantity}</span>
                           <button
-                            onClick={() => updateQuantity(item._id, item.quantity + 1)}
+                            onClick={() => updateQuantity(key, item.quantity + 1)}
                             className="text-burgundy-600 hover:text-heading transition-colors"
                           >
                             <Plus className="w-4 h-4" />
@@ -154,7 +206,8 @@ export default function CartPage() {
                       </div>
                     </div>
                   </motion.div>
-                ))}
+                  );
+                })}
                 </AnimatePresence>
 
                 <button
@@ -172,8 +225,13 @@ export default function CartPage() {
 
                   <div className="space-y-2 mb-4 border-b border-beige-200 pb-4">
                     {cartItems.map((item) => (
-                      <div key={item._id} className="flex justify-between text-sm text-burgundy-600">
-                        <span className="flex-1 truncate mr-2">{item.name}</span>
+                      <div key={rowKey(item)} className="flex justify-between text-sm text-burgundy-600">
+                        <span className="flex-1 truncate mr-2">
+                          {item.name}
+                          {item.selectedColor && (
+                            <span className="text-xs text-burgundy-500"> · {item.selectedColor}</span>
+                          )}
+                        </span>
                         <span className="text-right whitespace-nowrap">
                           ₹{(item.price * item.quantity).toLocaleString()}
                         </span>

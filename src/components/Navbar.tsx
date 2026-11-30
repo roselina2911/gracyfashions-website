@@ -4,7 +4,10 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ShoppingCart, Menu, X, ChevronDown } from 'lucide-react';
+import { ShoppingCart, Menu, X, ChevronDown, Search, Heart, User } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import OfferBar from '@/components/OfferBar';
+import { getWishlist, isLoggedIn } from '@/lib/cartClient';
 import logo from '@/images/GracyFashions_Brand_Logo.png';
 
 interface NavbarProps {
@@ -15,6 +18,35 @@ export default function Navbar({ cartCount }: NavbarProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [collectionsOpen, setCollectionsOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchText, setSearchText] = useState('');
+  const [wishCount, setWishCount] = useState(0);
+  const [loggedIn, setLoggedInState] = useState(false);
+  const router = useRouter();
+
+  useEffect(() => {
+    const sync = () => {
+      setWishCount(getWishlist().length);
+      setLoggedInState(isLoggedIn());
+    };
+    sync();
+    window.addEventListener('gf:wishlist', sync);
+    window.addEventListener('gf:auth', sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener('gf:wishlist', sync);
+      window.removeEventListener('gf:auth', sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
+
+  const submitSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = searchText.trim();
+    setSearchOpen(false);
+    setIsOpen(false);
+    router.push(q ? `/collections/all?q=${encodeURIComponent(q)}` : '/collections/all');
+  };
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 20);
@@ -46,6 +78,7 @@ export default function Navbar({ cartCount }: NavbarProps) {
             : 'bg-white/70 backdrop-blur-sm'
         }`}
       >
+        <OfferBar />
         <div className="container mx-auto px-4 lg:px-8">
           <div className="flex items-center justify-between h-16 lg:h-20">
             {/* Logo */}
@@ -138,7 +171,30 @@ export default function Navbar({ cartCount }: NavbarProps) {
             </div>
 
             {/* Right side */}
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-1 sm:gap-3">
+              <button
+                onClick={() => setSearchOpen((v) => !v)}
+                className="text-burgundy-700 hover:text-heading transition-colors p-2"
+                aria-label="Search sarees"
+              >
+                <Search className="w-5 h-5" />
+              </button>
+              <Link
+                href={loggedIn ? '/account' : '/login'}
+                className="text-burgundy-700 hover:text-heading transition-colors p-2"
+                aria-label={loggedIn ? 'My account' : 'Login'}
+                title={loggedIn ? 'My account & orders' : 'Login with WhatsApp'}
+              >
+                <User className={`w-5 h-5 ${loggedIn ? 'fill-burgundy-100' : ''}`} />
+              </Link>
+              <Link href="/wishlist" className="relative text-burgundy-700 hover:text-heading transition-colors p-2" aria-label="Wishlist">
+                <Heart className="w-5 h-5" />
+                {wishCount > 0 && (
+                  <span className="absolute -top-1 -right-1 w-5 h-5 bg-burgundy-500 text-white text-xs rounded-full flex items-center justify-center font-medium">
+                    {wishCount}
+                  </span>
+                )}
+              </Link>
               <Link href="/cart" className="relative text-burgundy-700 hover:text-heading transition-colors p-2">
                 <motion.div whileHover={{ scale: 1.1 }} whileTap={{ scale: 0.9 }}>
                   <ShoppingCart className="w-5 h-5" />
@@ -179,6 +235,30 @@ export default function Navbar({ cartCount }: NavbarProps) {
             </div>
           </div>
         </div>
+        <AnimatePresence>
+          {searchOpen && (
+            <motion.form
+              onSubmit={submitSearch}
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              className="border-t border-beige-200 bg-white overflow-hidden"
+            >
+              <div className="container mx-auto px-4 lg:px-8 py-3 flex gap-2">
+                <input
+                  autoFocus
+                  value={searchText}
+                  onChange={(e) => setSearchText(e.target.value)}
+                  placeholder="Search by name, colour, fabric or code…"
+                  className="flex-1 border border-beige-300 rounded-full px-4 py-2 text-sm focus:outline-none focus:border-heading"
+                />
+                <button type="submit" className="bg-heading text-white rounded-full px-5 py-2 text-sm">
+                  Search
+                </button>
+              </div>
+            </motion.form>
+          )}
+        </AnimatePresence>
       </motion.nav>
 
       {/* Mobile Menu Overlay */}
@@ -204,6 +284,9 @@ export default function Navbar({ cartCount }: NavbarProps) {
                 <div className="space-y-1">
                   {[
                     { href: '/', label: 'Home' },
+                    { href: loggedIn ? '/account' : '/login', label: loggedIn ? 'My Account & Orders' : 'Login' },
+                    { href: '/wishlist', label: 'Wishlist' },
+                    { href: '/track-order', label: 'Track Order' },
                   ].map((link, i) => (
                     <motion.div
                       key={link.href}

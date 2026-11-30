@@ -3,7 +3,8 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Upload, Trash2, Edit, Package, FileSpreadsheet, ArrowLeft } from 'lucide-react';
+import { Upload, Trash2, Edit, Package, FileSpreadsheet, ArrowLeft, Tag } from 'lucide-react';
+import AdminLogoutButton from '@/components/AdminLogoutButton';
 
 interface Product {
   _id: string;
@@ -18,25 +19,13 @@ interface Product {
 }
 
 export default function AdminPage() {
-  const [password, setPassword] = useState('');
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(false);
   const [uploadStatus, setUploadStatus] = useState<string>('');
 
   useEffect(() => {
-    if (isAuthenticated) {
-      fetchProducts();
-    }
-  }, [isAuthenticated]);
-
-  const handleLogin = () => {
-    if (password === 'admin123') { // In production, validate against backend
-      setIsAuthenticated(true);
-    } else {
-      alert('Invalid password');
-    }
-  };
+    fetchProducts();
+  }, []);
 
   const fetchProducts = async () => {
     try {
@@ -59,7 +48,6 @@ export default function AdminPage() {
 
     const formData = new FormData();
     formData.append('file', file);
-    formData.append('password', password);
 
     try {
       const res = await fetch('/api/admin/import', {
@@ -146,45 +134,18 @@ GF002,Example Cotton Saree,cotton,1800,1200,20,"Pink,Yellow",https://drive.googl
     a.click();
   };
 
-  if (!isAuthenticated) {
-    return (
-      <main className="min-h-screen bg-beige-50 flex items-center justify-center p-4">
-        <div className="bg-white rounded-lg shadow-lg p-8 max-w-md w-full">
-          <h1 className="font-serif text-3xl text-heading mb-6 text-center">Admin Login</h1>
-          <input
-            type="password"
-            placeholder="Enter admin password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            onKeyPress={(e) => e.key === 'Enter' && handleLogin()}
-            className="w-full px-4 py-3 border border-beige-300 rounded-lg mb-4 focus:outline-none focus:ring-2 focus:ring-softgold-500"
-          />
-          <button
-            onClick={handleLogin}
-            className="w-full bg-heading text-white py-3 rounded-lg hover:bg-burgundy-800 transition font-medium"
-          >
-            Login
-          </button>
-          <Link href="/" className="block text-center mt-4 text-burgundy-700 hover:text-burgundy-900">
-            Back to Home
-          </Link>
-        </div>
-      </main>
-    );
-  }
-
   return (
     <main className="min-h-screen bg-beige-50">
       {/* Navigation */}
       <nav className="bg-white border-b border-beige-200 p-4">
-        <div className="container mx-auto flex items-center justify-between">
+        <div className="container mx-auto flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <Link href="/" className="text-burgundy-700 hover:text-burgundy-900">
               <ArrowLeft className="w-6 h-6" />
             </Link>
             <h1 className="font-serif text-2xl text-heading">Admin Dashboard</h1>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-2">
             <Link
               href="/admin/manage"
               className="flex items-center gap-2 bg-heading text-white px-4 py-2 rounded-lg hover:bg-burgundy-800 transition font-medium"
@@ -206,12 +167,35 @@ GF002,Example Cotton Saree,cotton,1800,1200,20,"Pink,Yellow",https://drive.googl
               <Package className="w-5 h-5" />
               View Orders
             </Link>
-            <button
-              onClick={() => setIsAuthenticated(false)}
-              className="text-red-600 hover:text-red-700 font-medium"
+            <Link
+              href="/admin/coupons"
+              className="flex items-center gap-2 bg-softgold-600 text-white px-4 py-2 rounded-lg hover:bg-softgold-700 transition font-medium"
             >
-              Logout
-            </button>
+              <Tag className="w-5 h-5" />
+              Coupons
+            </Link>
+            <Link
+              href="/admin/offers"
+              className="flex items-center gap-2 bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 transition font-medium"
+            >
+              <Tag className="w-5 h-5" />
+              Sale Offers
+            </Link>
+            <Link
+              href="/admin/reviews"
+              className="flex items-center gap-2 bg-orange-500 text-white px-4 py-2 rounded-lg hover:bg-orange-600 transition font-medium"
+            >
+              <Tag className="w-5 h-5" />
+              Reviews
+            </Link>
+            <Link
+              href="/admin/whatsapp"
+              className="flex items-center gap-2 bg-emerald-700 text-white px-4 py-2 rounded-lg hover:bg-emerald-800 transition font-medium"
+            >
+              <Tag className="w-5 h-5" />
+              WhatsApp
+            </Link>
+            <AdminLogoutButton />
           </div>
         </div>
       </nav>

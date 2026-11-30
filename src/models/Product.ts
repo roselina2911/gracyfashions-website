@@ -6,13 +6,19 @@ export interface IProduct {
   name: string;
   category: 'linen' | 'cotton' | 'jamdani' | 'mysore-crepe' | 'all';
   price: number; // Selling price (shown to customers)
+  mrp?: number; // Original/strike-through price for showing a discount badge
   costPrice?: number; // Cost price (for admin reports)
-  quantity: number; // Available stock
+  salesCount: number; // Total units sold, used to rank "trending"/recommended products
+  quantity: number; // Available stock (total, auto-summed from colorStock)
   stock: number; // Total stock (same as quantity, for clarity)
   imageUrl: string; // Kept for backward compatibility
   images?: string[]; // Multiple images support
   description?: string;
-  colors?: string[]; // Available colors
+  colors?: string[]; // Available colors list
+  colorStock?: Record<string, number>; // Per-color stock: { "green and black": 5, "white and red": 3 }
+  occasions?: string[]; // e.g. ['daily', 'office', 'festive', 'wedding', 'party']
+  ratingAvg?: number; // average of approved reviews
+  ratingCount?: number; // number of approved reviews
   approved: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -41,9 +47,18 @@ const ProductSchema = new Schema<IProduct>(
       required: [true, 'Selling price is required'],
       min: [0, 'Price cannot be negative'],
     },
+    mrp: {
+      type: Number,
+      min: [0, 'MRP cannot be negative'],
+    },
     costPrice: {
       type: Number,
       min: [0, 'Cost price cannot be negative'],
+      default: 0,
+    },
+    salesCount: {
+      type: Number,
+      min: [0, 'Sales count cannot be negative'],
       default: 0,
     },
     quantity: {
@@ -73,6 +88,23 @@ const ProductSchema = new Schema<IProduct>(
       type: [String],
       default: [],
     },
+    colorStock: {
+      type: Map,
+      of: Number,
+      default: {},
+    },
+    occasions: {
+      type: [String],
+      default: [],
+    },
+    ratingAvg: {
+      type: Number,
+      default: 0,
+    },
+    ratingCount: {
+      type: Number,
+      default: 0,
+    },
     approved: {
       type: Boolean,
       default: false,
@@ -87,6 +119,7 @@ const ProductSchema = new Schema<IProduct>(
 ProductSchema.index({ category: 1 });
 ProductSchema.index({ price: 1 });
 ProductSchema.index({ createdAt: -1 });
+ProductSchema.index({ salesCount: -1 });
 
 const Product = models.Product || model<IProduct>('Product', ProductSchema);
 

@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowLeft, Plus, Edit2, Trash2, Check, X, Upload, ImageIcon } from 'lucide-react';
+import AdminLogoutButton from '@/components/AdminLogoutButton';
 
 interface Product {
   _id: string;
@@ -11,65 +12,75 @@ interface Product {
   name: string;
   category: string;
   price: number;
+  mrp?: number;
   costPrice: number;
   quantity: number;
   stock: number;
   colors?: string[];
+  colorStock?: Record<string, number>;
   imageUrl?: string;
   images?: string[];
   description?: string;
+  occasions?: string[];
   approved: boolean;
 }
+
+const OCCASION_OPTIONS = [
+  { id: 'daily', label: 'Daily wear' },
+  { id: 'office', label: 'Office wear' },
+  { id: 'festive', label: 'Festive' },
+  { id: 'wedding', label: 'Wedding' },
+  { id: 'party', label: 'Party' },
+];
 
 export default function ManageProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAddForm, setShowAddForm] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
-  const [adminPassword, setAdminPassword] = useState('');
-  const [authenticated, setAuthenticated] = useState(false);
-  
+
   // Form state
   const [formData, setFormData] = useState({
     productCode: '',
     name: '',
     category: 'linen',
     price: '',
+    mrp: '',
     costPrice: '',
-    quantity: '',
-    colors: '',
     description: ''
   });
-  
+
+  const [occasions, setOccasions] = useState<string[]>([]);
+
+  // Per-color stock list: each entry { color: string, stock: string }
+  // Initial empty entry so admin sees one row.
+  const [colorEntries, setColorEntries] = useState<Array<{ color: string; stock: string }>>([
+    { color: '', stock: '' }
+  ]);
+
   const [imageFiles, setImageFiles] = useState<File[]>([]);
   const [imagePreviews, setImagePreviews] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
 
-  useEffect(() => {
-    // Check for saved password
-    const saved = localStorage.getItem('adminPassword');
-    if (saved === 'admin123') {
-      setAdminPassword(saved);
-      setAuthenticated(true);
-      fetchProducts();
-    } else {
-      setLoading(false);
-    }
-  }, []);
+  const addColorRow = () => setColorEntries((prev) => [...prev, { color: '', stock: '' }]);
+  const removeColorRow = (idx: number) =>
+    setColorEntries((prev) => prev.filter((_, i) => i !== idx));
+  const updateColorRow = (idx: number, key: 'color' | 'stock', value: string) =>
+    setColorEntries((prev) => prev.map((row, i) => (i === idx ? { ...row, [key]: value } : row)));
 
-  const handleLogin = () => {
-    if (adminPassword === 'admin123') {
-      setAuthenticated(true);
-      localStorage.setItem('adminPassword', adminPassword);
-      fetchProducts();
-    } else {
-      alert('Invalid password');
-    }
-  };
+  // Total stock = sum of valid color rows
+  const totalStock = colorEntries.reduce((sum, row) => {
+    const n = parseInt(row.stock, 10);
+    return sum + (isNaN(n) ? 0 : n);
+  }, 0);
+
+  useEffect(() => {
+    fetchProducts();
+  }, []);
 
   const fetchProducts = async () => {
     try {
-      const response = await fetch('/api/products');
+      const response = await fetch('/api/products?raw=true');
       const data = await response.json();
       if (data.success) {
         setProducts(data.data);
@@ -110,9 +121,6 @@ export default function ManageProductsPage() {
 
     const response = await fetch('/api/admin/upload-images', {
       method: 'POST',
-      headers: {
-        'x-admin-password': adminPassword
-      },
       body: formData
     });
 
@@ -143,16 +151,38 @@ export default function ManageProductsPage() {
         return;
       }
 
+      // Build colorStock map and colors array from rows
+      const colorStock: Record<string, number> = {};
+      const colors: string[] = [];
+      for (const row of colorEntries) {
+        const name = row.color.trim();
+        const stock = parseInt(row.stock, 10);
+        if (!name || isNaN(stock) || stock < 0) continue;
+        colorStock[name] = stock;
+        colors.push(name);
+      }
+
+      if (colors.length === 0) {
+        alert('Please add at least one color with stock count.');
+        setUploading(false);
+        return;
+      }
+
+      const totalStockValue = Object.values(colorStock).reduce((s, n) => s + n, 0);
+
       const productData = {
         productCode: formData.productCode,
         name: formData.name,
         category: formData.category,
         price: parseFloat(formData.price),
+        mrp: formData.mrp ? parseFloat(formData.mrp) : undefined,
         costPrice: parseFloat(formData.costPrice),
-        quantity: parseInt(formData.quantity),
-        stock: parseInt(formData.quantity),
-        colors: formData.colors.split(',').map(c => c.trim()).filter(Boolean),
+        quantity: totalStockValue,
+        stock: totalStockValue,
+        colors,
+        colorStock,
         description: formData.description,
+        occasions,
         imageUrl: imageUrls[0],
         images: imageUrls,
         approved: false // Requires approval
@@ -195,11 +225,12 @@ export default function ManageProductsPage() {
       name: '',
       category: 'linen',
       price: '',
+      mrp: '',
       costPrice: '',
-      quantity: '',
-      colors: '',
       description: ''
     });
+    setColorEntries([{ color: '', stock: '' }]);
+    setOccasions([]);
     setImageFiles([]);
     setImagePreviews([]);
     setShowAddForm(false);
@@ -213,11 +244,25 @@ export default function ManageProductsPage() {
       name: product.name,
       category: product.category,
       price: product.price.toString(),
+      mrp: product.mrp?.toString() || '',
       costPrice: product.costPrice?.toString() || '',
-      quantity: (product.quantity || product.stock || 0).toString(),
-      colors: (product.colors || []).join(', '),
       description: product.description || ''
     });
+    setOccasions(product.occasions || []);
+
+    // Hydrate color rows from existing product
+    const rows: Array<{ color: string; stock: string }> = [];
+    const existingColors = product.colors || [];
+    const existingStock = product.colorStock || {};
+    for (const color of existingColors) {
+      const stockNum = (existingStock as Record<string, number>)[color];
+      rows.push({
+        color,
+        stock: stockNum !== undefined ? String(stockNum) : '',
+      });
+    }
+    if (rows.length === 0) rows.push({ color: '', stock: '' });
+    setColorEntries(rows);
     
     // Set existing images as previews
     if (product.images && product.images.length > 0) {
@@ -275,30 +320,6 @@ export default function ManageProductsPage() {
     }
   };
 
-  if (!authenticated) {
-    return (
-      <div className="min-h-screen bg-beige-50 flex items-center justify-center">
-        <div className="bg-white p-8 rounded-lg shadow-lg max-w-md w-full">
-          <h2 className="font-serif text-2xl text-heading mb-6">Admin Authentication</h2>
-          <input
-            type="password"
-            placeholder="Enter admin password"
-            value={adminPassword}
-            onChange={(e) => setAdminPassword(e.target.value)}
-            onKeyPress={(e) => e.key === 'Enter' && handleLogin()}
-            className="w-full px-4 py-2 border border-beige-300 rounded-lg mb-4"
-          />
-          <button
-            onClick={handleLogin}
-            className="w-full bg-heading text-white py-2 rounded-lg hover:bg-burgundy-800"
-          >
-            Login
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   if (loading) {
     return (
       <div className="min-h-screen bg-beige-50 flex items-center justify-center">
@@ -321,16 +342,19 @@ export default function ManageProductsPage() {
               <p className="text-burgundy-700 text-sm">Add, edit, and approve products</p>
             </div>
           </div>
-          <button
-            onClick={() => {
-              resetForm();
-              setShowAddForm(true);
-            }}
-            className="flex items-center gap-2 bg-heading text-white px-6 py-2 rounded-lg hover:bg-burgundy-800"
-          >
-            <Plus className="w-4 h-4" />
-            Add New Product
-          </button>
+          <div className="flex items-center gap-4">
+            <button
+              onClick={() => {
+                resetForm();
+                setShowAddForm(true);
+              }}
+              className="flex items-center gap-2 bg-heading text-white px-6 py-2 rounded-lg hover:bg-burgundy-800"
+            >
+              <Plus className="w-4 h-4" />
+              Add New Product
+            </button>
+            <AdminLogoutButton />
+          </div>
         </div>
 
         {/* Add/Edit Form */}
@@ -403,6 +427,19 @@ export default function ManageProductsPage() {
 
                 <div>
                   <label className="block text-sm font-medium text-burgundy-700 mb-2">
+                    MRP / Original Price (₹)
+                  </label>
+                  <input
+                    type="number"
+                    value={formData.mrp}
+                    onChange={(e) => setFormData({ ...formData, mrp: e.target.value })}
+                    className="w-full px-4 py-2 border border-beige-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-softgold-500"
+                    placeholder="Optional - shows a strike-through % OFF badge"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-burgundy-700 mb-2">
                     Cost Price (₹) *
                   </label>
                   <input
@@ -415,31 +452,60 @@ export default function ManageProductsPage() {
                   />
                 </div>
 
-                <div>
-                  <label className="block text-sm font-medium text-burgundy-700 mb-2">
-                    Stock Quantity *
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    value={formData.quantity}
-                    onChange={(e) => setFormData({ ...formData, quantity: e.target.value })}
-                    className="w-full px-4 py-2 border border-beige-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-softgold-500"
-                    placeholder="10"
-                  />
-                </div>
-
                 <div className="md:col-span-2">
-                  <label className="block text-sm font-medium text-burgundy-700 mb-2">
-                    Colors (comma-separated)
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.colors}
-                    onChange={(e) => setFormData({ ...formData, colors: e.target.value })}
-                    className="w-full px-4 py-2 border border-beige-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-softgold-500"
-                    placeholder="Red, Blue, Green"
-                  />
+                  <div className="flex items-center justify-between mb-3">
+                    <label className="block text-sm font-medium text-burgundy-700">
+                      Colors & Stock <span className="text-red-600">*</span>
+                    </label>
+                    <div className="text-sm text-burgundy-600">
+                      Total stock: <span className="font-semibold text-heading">{totalStock}</span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    {colorEntries.map((row, idx) => (
+                      <div key={idx} className="flex gap-2 items-center">
+                        <input
+                          type="text"
+                          value={row.color}
+                          onChange={(e) => updateColorRow(idx, 'color', e.target.value)}
+                          placeholder="e.g. green and black"
+                          className="flex-1 px-4 py-2 border border-beige-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-softgold-500"
+                        />
+                        <input
+                          type="number"
+                          min="0"
+                          value={row.stock}
+                          onChange={(e) => updateColorRow(idx, 'stock', e.target.value)}
+                          placeholder="Stock"
+                          className="w-28 px-4 py-2 border border-beige-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-softgold-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removeColorRow(idx)}
+                          disabled={colorEntries.length === 1}
+                          className="text-red-600 hover:text-red-700 px-3 py-2 disabled:opacity-40 disabled:cursor-not-allowed"
+                          title="Remove this color"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={addColorRow}
+                    className="mt-3 inline-flex items-center gap-2 text-sm text-heading hover:text-burgundy-800 font-medium"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Add another color
+                  </button>
+
+                  <p className="text-xs text-burgundy-500 mt-2">
+                    💡 Enter each color and how many pieces you have in that color.
+                    Total stock auto-calculates.
+                  </p>
                 </div>
 
                 <div className="md:col-span-2">
@@ -453,6 +519,26 @@ export default function ManageProductsPage() {
                     className="w-full px-4 py-2 border border-beige-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-softgold-500"
                     placeholder="Product description..."
                   />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-sm font-medium text-burgundy-700 mb-2">Occasions (for the shop filter)</label>
+                  <div className="flex flex-wrap gap-2">
+                    {OCCASION_OPTIONS.map((o) => (
+                      <button
+                        type="button"
+                        key={o.id}
+                        onClick={() =>
+                          setOccasions((list) => (list.includes(o.id) ? list.filter((x) => x !== o.id) : [...list, o.id]))
+                        }
+                        className={`px-4 py-1.5 rounded-full text-sm border ${
+                          occasions.includes(o.id) ? 'bg-heading text-white border-heading' : 'bg-white text-burgundy-700 border-beige-300'
+                        }`}
+                      >
+                        {o.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
 

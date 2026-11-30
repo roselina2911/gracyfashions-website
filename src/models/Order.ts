@@ -17,17 +17,26 @@ export interface IOrder {
     productCode: string;
     productName: string;
     category: string;
+    selectedColor?: string;
     quantity: number;
     price: number;
     subtotal: number;
   }[];
   totalAmount: number;
+  couponCode?: string;
+  discountAmount: number;
   paymentMethod: 'cod' | 'online';
   paymentStatus: 'pending' | 'paid' | 'failed';
   razorpayOrderId?: string;
   razorpayPaymentId?: string;
   status: 'pending' | 'confirmed' | 'shipped' | 'delivered' | 'cancelled';
   notes?: string;
+  customerId?: string;
+  whatsappOptIn?: boolean;
+  courierName?: string;
+  trackingNumber?: string;
+  trackingUrl?: string;
+  statusHistory?: { status: string; at: Date }[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -94,6 +103,10 @@ const OrderSchema = new Schema<IOrder>(
           type: String,
           required: true,
         },
+        selectedColor: {
+          type: String,
+          trim: true,
+        },
         quantity: {
           type: Number,
           required: true,
@@ -115,6 +128,16 @@ const OrderSchema = new Schema<IOrder>(
       type: Number,
       required: true,
       min: 0,
+    },
+    couponCode: {
+      type: String,
+      trim: true,
+      uppercase: true,
+    },
+    discountAmount: {
+      type: Number,
+      min: 0,
+      default: 0,
     },
     paymentMethod: {
       type: String,
@@ -143,6 +166,15 @@ const OrderSchema = new Schema<IOrder>(
       type: String,
       trim: true,
     },
+    customerId: { type: String },
+    whatsappOptIn: { type: Boolean, default: true },
+    courierName: { type: String, trim: true },
+    trackingNumber: { type: String, trim: true },
+    trackingUrl: { type: String, trim: true },
+    statusHistory: {
+      type: [{ status: String, at: Date }],
+      default: [],
+    },
   },
   {
     timestamps: true,
@@ -150,10 +182,10 @@ const OrderSchema = new Schema<IOrder>(
 );
 
 // Indexes
-OrderSchema.index({ orderNumber: 1 });
 OrderSchema.index({ status: 1 });
 OrderSchema.index({ createdAt: -1 });
 OrderSchema.index({ customerPhone: 1 });
+OrderSchema.index({ customerId: 1 });
 OrderSchema.index({ paymentStatus: 1 });
 
 const Order = models.Order || model<IOrder>('Order', OrderSchema);

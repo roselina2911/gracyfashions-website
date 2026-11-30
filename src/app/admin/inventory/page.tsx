@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Package, Download, AlertCircle, TrendingUp, DollarSign } from 'lucide-react';
+import { ArrowLeft, Package, Download, AlertCircle, TrendingUp, DollarSign, Edit3, X, Save } from 'lucide-react';
+import AdminLogoutButton from '@/components/AdminLogoutButton';
 
 interface Product {
   _id: string;
@@ -14,6 +15,7 @@ interface Product {
   quantity: number;
   stock: number;
   colors?: string[];
+  colorStock?: Record<string, number>;
   approved: boolean;
 }
 
@@ -40,6 +42,88 @@ export default function InventoryReportPage() {
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [stockFilter, setStockFilter] = useState('all');
 
+  // Color stock editor modal
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [editRows, setEditRows] = useState<Array<{ color: string; stock: string }>>([]);
+  const [savingStock, setSavingStock] = useState(false);
+
+  const openColorStockEditor = (product: Product) => {
+    setEditingProduct(product);
+    const rows: Array<{ color: string; stock: string }> = [];
+    const colors = product.colors || [];
+    const cs = product.colorStock || {};
+    for (const color of colors) {
+      const stockNum = (cs as Record<string, number>)[color];
+      rows.push({
+        color,
+        stock: stockNum !== undefined ? String(stockNum) : '',
+      });
+    }
+    if (rows.length === 0) rows.push({ color: '', stock: '' });
+    setEditRows(rows);
+  };
+
+  const closeEditor = () => {
+    setEditingProduct(null);
+    setEditRows([]);
+  };
+
+  const updateEditRow = (idx: number, key: 'color' | 'stock', value: string) =>
+    setEditRows((prev) => prev.map((r, i) => (i === idx ? { ...r, [key]: value } : r)));
+
+  const addEditRow = () => setEditRows((prev) => [...prev, { color: '', stock: '' }]);
+  const removeEditRow = (idx: number) =>
+    setEditRows((prev) => prev.filter((_, i) => i !== idx));
+
+  const saveColorStock = async () => {
+    if (!editingProduct) return;
+    setSavingStock(true);
+
+    const colorStock: Record<string, number> = {};
+    const colors: string[] = [];
+    for (const row of editRows) {
+      const name = row.color.trim();
+      const stock = parseInt(row.stock, 10);
+      if (!name || isNaN(stock) || stock < 0) continue;
+      colorStock[name] = stock;
+      colors.push(name);
+    }
+
+    if (colors.length === 0) {
+      alert('Please add at least one color with stock.');
+      setSavingStock(false);
+      return;
+    }
+
+    const totalStockValue = Object.values(colorStock).reduce((s, n) => s + n, 0);
+
+    try {
+      const response = await fetch(`/api/products/${editingProduct._id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...editingProduct,
+          colors,
+          colorStock,
+          quantity: totalStockValue,
+          stock: totalStockValue,
+        }),
+      });
+
+      const data = await response.json();
+      if (data.success) {
+        await fetchInventory();
+        closeEditor();
+      } else {
+        alert('Failed to save: ' + (data.error || 'unknown error'));
+      }
+    } catch {
+      alert('Failed to save color stock');
+    } finally {
+      setSavingStock(false);
+    }
+  };
+
   useEffect(() => {
     fetchInventory();
   }, []);
@@ -50,7 +134,7 @@ export default function InventoryReportPage() {
 
   const fetchInventory = async () => {
     try {
-      const response = await fetch('/api/products');
+      const response = await fetch('/api/products?raw=true');
       const data = await response.json();
       
       if (data.success) {
@@ -152,13 +236,16 @@ export default function InventoryReportPage() {
               <p className="text-burgundy-700 text-sm">Stock levels, pricing & profitability</p>
             </div>
           </div>
-          <button
-            onClick={exportToCSV}
-            className="flex items-center gap-2 bg-heading text-white px-6 py-2 rounded-lg hover:bg-burgundy-800 transition"
-          >
-            <Download className="w-4 h-4" />
-            Export CSV
-          </button>
+          <div className="flex items-center gap-4">
+            <button
+              onClick={exportToCSV}
+              className="flex items-center gap-2 bg-heading text-white px-6 py-2 rounded-lg hover:bg-burgundy-800 transition"
+            >
+              <Download className="w-4 h-4" />
+              Export CSV
+            </button>
+            <AdminLogoutButton />
+          </div>
         </div>
 
         {/* Stats Cards */}
@@ -290,8 +377,9 @@ export default function InventoryReportPage() {
                   <th className="px-4 py-3 text-right text-sm font-medium text-burgundy-700">Profit/Unit</th>
                   <th className="px-4 py-3 text-center text-sm font-medium text-burgundy-700">Stock</th>
                   <th className="px-4 py-3 text-right text-sm font-medium text-burgundy-700">Total Value</th>
-                  <th className="px-4 py-3 text-left text-sm font-medium text-burgundy-700">Colors</th>
+                  <th className="px-4 py-3 text-left text-sm font-medium text-burgundy-700">Colors & Stock</th>
                   <th className="px-4 py-3 text-center text-sm font-medium text-burgundy-700">Status</th>
+                  <th className="px-4 py-3 text-center text-sm font-medium text-burgundy-700">Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -320,8 +408,36 @@ export default function InventoryReportPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right text-burgundy-900 font-medium">₹{totalValue.toLocaleString()}</td>
-                      <td className="px-4 py-3 text-burgundy-700 text-sm">
-                        {(product.colors || []).join(', ') || '-'}
+                      <td className="px-4 py-3 text-sm">
+                        {product.colors && product.colors.length > 0 ? (
+                          <div className="flex flex-wrap gap-1">
+                            {product.colors.map((c) => {
+                              const cs = (product.colorStock || {}) as Record<string, number>;
+                              const cStock = cs[c];
+                              const hasStock = cStock !== undefined;
+                              const lowOrOut = hasStock && cStock <= 5;
+                              return (
+                                <span
+                                  key={c}
+                                  className={`px-2 py-0.5 rounded text-xs ${
+                                    !hasStock
+                                      ? 'bg-yellow-100 text-yellow-800 border border-yellow-300'
+                                      : cStock === 0
+                                      ? 'bg-red-100 text-red-700'
+                                      : lowOrOut
+                                      ? 'bg-orange-100 text-orange-700'
+                                      : 'bg-green-100 text-green-700'
+                                  }`}
+                                  title={hasStock ? `${cStock} in stock` : 'Stock not set'}
+                                >
+                                  {c}{hasStock ? ` · ${cStock}` : ' · ?'}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <span className="text-burgundy-500">-</span>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-center">
                         {status === 'out' && (
@@ -334,6 +450,15 @@ export default function InventoryReportPage() {
                           <span className="px-2 py-1 bg-green-100 text-green-700 text-xs rounded-full">In Stock</span>
                         )}
                       </td>
+                      <td className="px-4 py-3 text-center">
+                        <button
+                          onClick={() => openColorStockEditor(product)}
+                          className="inline-flex items-center gap-1 text-heading hover:text-burgundy-800 text-xs font-medium px-2 py-1 rounded border border-beige-300 hover:bg-beige-50 transition"
+                        >
+                          <Edit3 className="w-3 h-3" />
+                          Stock
+                        </button>
+                      </td>
                     </tr>
                   );
                 })}
@@ -342,6 +467,96 @@ export default function InventoryReportPage() {
           </div>
         </div>
       </div>
+
+      {/* ─────────── Color Stock Editor Modal ─────────── */}
+      {editingProduct && (
+        <div
+          className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
+          onClick={closeEditor}
+        >
+          <div
+            className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-5">
+              <div>
+                <h3 className="font-serif text-xl text-heading">Manage Color Stock</h3>
+                <p className="text-sm text-burgundy-600">{editingProduct.name} · #{editingProduct.productCode}</p>
+              </div>
+              <button onClick={closeEditor} className="text-burgundy-400 hover:text-heading">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-2 mb-4">
+              {editRows.map((row, idx) => (
+                <div key={idx} className="flex gap-2 items-center">
+                  <input
+                    type="text"
+                    value={row.color}
+                    onChange={(e) => updateEditRow(idx, 'color', e.target.value)}
+                    placeholder="Color name (e.g. green and black)"
+                    className="flex-1 px-4 py-2 border border-beige-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-softgold-500"
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    value={row.stock}
+                    onChange={(e) => updateEditRow(idx, 'stock', e.target.value)}
+                    placeholder="Stock"
+                    className="w-24 px-4 py-2 border border-beige-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-softgold-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => removeEditRow(idx)}
+                    disabled={editRows.length === 1}
+                    className="text-red-600 hover:text-red-700 px-2 py-2 disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={addEditRow}
+              className="text-sm text-heading hover:text-burgundy-800 font-medium mb-5"
+            >
+              + Add another color
+            </button>
+
+            <div className="bg-beige-50 rounded-lg p-3 mb-5">
+              <div className="flex justify-between text-sm">
+                <span className="text-burgundy-700">New total stock:</span>
+                <span className="font-semibold text-heading">
+                  {editRows.reduce((s, r) => {
+                    const n = parseInt(r.stock, 10);
+                    return s + (isNaN(n) ? 0 : n);
+                  }, 0)}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex gap-3">
+              <button
+                onClick={closeEditor}
+                className="flex-1 py-3 border border-beige-300 text-burgundy-700 rounded-lg hover:bg-beige-50 transition font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={saveColorStock}
+                disabled={savingStock}
+                className="flex-1 inline-flex items-center justify-center gap-2 bg-heading text-white py-3 rounded-lg hover:bg-burgundy-800 transition font-medium disabled:opacity-50"
+              >
+                <Save className="w-4 h-4" />
+                {savingStock ? 'Saving...' : 'Save'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

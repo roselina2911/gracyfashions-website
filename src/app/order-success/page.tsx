@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { CheckCircle, Home, Package, Instagram } from 'lucide-react';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
@@ -21,6 +20,7 @@ interface OrderDetails {
   products: Array<{
     productCode: string;
     productName: string;
+    selectedColor?: string;
     quantity: number;
     price: number;
     subtotal: number;
@@ -110,7 +110,12 @@ export default function OrderSuccessPage() {
                   <tbody>
                     {orderDetails.products.map((item, idx) => (
                       <tr key={idx} className="border-b border-beige-100">
-                        <td className="px-4 py-3 text-burgundy-900">{item.productName}</td>
+                        <td className="px-4 py-3 text-burgundy-900">
+                          {item.productName}
+                          {item.selectedColor && (
+                            <div className="text-xs text-burgundy-500 mt-0.5">Color: {item.selectedColor}</div>
+                          )}
+                        </td>
                         <td className="px-4 py-3 font-mono text-sm text-burgundy-700">#{item.productCode}</td>
                         <td className="px-4 py-3 text-center text-burgundy-700">{item.quantity}</td>
                         <td className="px-4 py-3 text-right text-burgundy-700">₹{item.price.toLocaleString()}</td>
@@ -166,18 +171,10 @@ export default function OrderSuccessPage() {
           </div>
 
           <div className="flex flex-col md:flex-row items-center justify-center gap-8">
-            {/* Instagram QR Code */}
+            {/* Instagram QR Code — drop /public/images/instagram-qr.png to replace */}
             <div className="bg-white p-6 rounded-2xl shadow-xl">
-              <div className="relative w-64 h-64 mb-4">
-                <Image
-                  src="https://i.postimg.cc/L8hpkD7C/grace-qr.png"
-                  alt="Instagram QR Code"
-                  fill
-                  className="object-contain"
-                  unoptimized
-                />
-              </div>
-              <p className="text-center font-medium text-burgundy-900">Scan to Follow</p>
+              <InstagramQrPlaceholder />
+              <p className="text-center font-medium text-burgundy-900 mt-4">Scan to Follow</p>
             </div>
 
             {/* Or Link */}
@@ -222,10 +219,91 @@ export default function OrderSuccessPage() {
             <Package className="w-5 h-5" />
             Continue Shopping
           </Link>
+
+          {orderDetails && (
+            <Link
+              href={`/track-order?order=${encodeURIComponent(orderDetails.orderNumber)}`}
+              className="inline-flex items-center gap-2 border-2 border-green-600 text-green-700 px-8 py-3 rounded-full hover:bg-green-50 transition font-medium"
+            >
+              <Package className="w-5 h-5" />
+              Track Order
+            </Link>
+          )}
         </div>
       </div>
       </div>
       <Footer />
     </main>
+  );
+}
+
+/* ─────────── Instagram QR placeholder ─────────── */
+// Shows a clean decorative QR-style placeholder until you drop your real
+// QR image at /public/images/instagram-qr.png. After uploading, this
+// component automatically displays it.
+function InstagramQrPlaceholder() {
+  const [imageError, setImageError] = useState(false);
+
+  if (!imageError) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src="/images/instagram-qr.png"
+        alt="Instagram QR Code"
+        width={256}
+        height={256}
+        className="w-64 h-64 object-contain"
+        onError={() => setImageError(true)}
+      />
+    );
+  }
+
+  // Fallback decorative placeholder (when no QR image uploaded yet)
+  return (
+    <div className="relative w-64 h-64 rounded-xl border-2 border-dashed border-burgundy-300 bg-gradient-to-br from-beige-50 to-ivory-50 flex flex-col items-center justify-center p-4">
+      <svg
+        viewBox="0 0 100 100"
+        className="w-28 h-28 text-burgundy-300"
+        fill="currentColor"
+      >
+        {/* Stylized QR-like pattern (decorative only) */}
+        <rect x="5" y="5" width="25" height="25" rx="3" />
+        <rect x="11" y="11" width="13" height="13" rx="1" fill="white" />
+        <rect x="14" y="14" width="7" height="7" rx="0.5" />
+        <rect x="70" y="5" width="25" height="25" rx="3" />
+        <rect x="76" y="11" width="13" height="13" rx="1" fill="white" />
+        <rect x="79" y="14" width="7" height="7" rx="0.5" />
+        <rect x="5" y="70" width="25" height="25" rx="3" />
+        <rect x="11" y="76" width="13" height="13" rx="1" fill="white" />
+        <rect x="14" y="79" width="7" height="7" rx="0.5" />
+        <rect x="40" y="5" width="6" height="6" />
+        <rect x="50" y="5" width="6" height="6" />
+        <rect x="60" y="5" width="6" height="6" />
+        <rect x="35" y="35" width="6" height="6" />
+        <rect x="45" y="35" width="6" height="6" />
+        <rect x="55" y="35" width="6" height="6" />
+        <rect x="65" y="35" width="6" height="6" />
+        <rect x="75" y="35" width="6" height="6" />
+        <rect x="40" y="45" width="6" height="6" />
+        <rect x="50" y="45" width="6" height="6" />
+        <rect x="65" y="45" width="6" height="6" />
+        <rect x="35" y="55" width="6" height="6" />
+        <rect x="55" y="55" width="6" height="6" />
+        <rect x="75" y="55" width="6" height="6" />
+        <rect x="40" y="65" width="6" height="6" />
+        <rect x="60" y="65" width="6" height="6" />
+        <rect x="70" y="65" width="6" height="6" />
+        <rect x="40" y="75" width="6" height="6" />
+        <rect x="50" y="75" width="6" height="6" />
+        <rect x="65" y="75" width="6" height="6" />
+        <rect x="75" y="75" width="6" height="6" />
+        <rect x="55" y="85" width="6" height="6" />
+        <rect x="65" y="85" width="6" height="6" />
+      </svg>
+      <p className="text-xs text-burgundy-500 text-center mt-3 px-2 leading-tight">
+        Your Instagram QR will appear here.<br />
+        Add image as <code className="bg-beige-100 px-1 rounded">/images/instagram-qr.png</code>
+      </p>
+    </div>
   );
 }

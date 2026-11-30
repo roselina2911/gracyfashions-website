@@ -1,613 +1,335 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
-import { ShoppingBag, ShoppingCart, ChevronLeft, ChevronRight, X, ZoomIn, ZoomOut, RotateCw } from 'lucide-react';
-import { useParams, useRouter } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { SlidersHorizontal, X, Search } from 'lucide-react';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
-import { FadeIn, StaggerContainer, StaggerItem } from '@/components/animations';
+import ProductCard from '@/components/ProductCard';
+import { FadeIn } from '@/components/animations';
+import { getCart, type ShopProduct } from '@/lib/cartClient';
 
-interface Product {
-  _id: string;
-  productCode: string;
-  name: string;
-  category: string;
-  price: number;
-  quantity: number;
-  stock: number;
-  imageUrl: string;
-  images?: string[];
-  description?: string;
-  colors?: string[];
-  approved: boolean;
-}
+const CATEGORIES = [
+  { slug: 'all', label: 'All', title: 'All Sarees', desc: 'Explore our complete collection of graceful sarees' },
+  { slug: 'linen', label: 'Linen', title: 'Linen Sarees', desc: 'Breathable, comfortable linen sarees for everyday elegance' },
+  { slug: 'cotton', label: 'Cotton', title: 'Cotton Sarees', desc: 'Soft, lightweight cotton sarees for all-day comfort' },
+  { slug: 'jamdani', label: 'Jamdani', title: 'Jamdani Sarees', desc: 'Heritage weave with timeless elegance' },
+  { slug: 'mysore-crepe', label: 'Mysore Crepe', title: 'Mysore Crepe Sarees', desc: 'Festive sophistication with luxurious drape' },
+];
 
-export default function CollectionsPage() {
+const PRICE_BANDS = [
+  { id: 'u1000', label: 'Under ₹1,000', min: 0, max: 999 },
+  { id: '1to2', label: '₹1,000 – ₹2,000', min: 1000, max: 2000 },
+  { id: '2to5', label: '₹2,000 – ₹5,000', min: 2001, max: 5000 },
+  { id: 'o5000', label: 'Above ₹5,000', min: 5001, max: Infinity },
+];
+
+const OCCASIONS = [
+  { id: 'daily', label: 'Daily wear' },
+  { id: 'office', label: 'Office wear' },
+  { id: 'festive', label: 'Festive' },
+  { id: 'wedding', label: 'Wedding' },
+  { id: 'party', label: 'Party' },
+];
+
+type SortKey = 'new' | 'popular' | 'low' | 'high' | 'discount';
+
+function CollectionsInner() {
   const params = useParams();
   const router = useRouter();
-  const [products, setProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [currentImageIndex, setCurrentImageIndex] = useState<{ [key: string]: number }>({});
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
-  const [modalImageIndex, setModalImageIndex] = useState(0);
-  const [imageZoom, setImageZoom] = useState(1);
-  const [cartCount, setCartCount] = useState(0);
+  const searchParams = useSearchParams();
   const category = (params?.category as string) || 'all';
+  const meta = CATEGORIES.find((c) => c.slug === category) || CATEGORIES[0];
+
+  const [products, setProducts] = useState<ShopProduct[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [cartCount, setCartCount] = useState(0);
+  const [query, setQuery] = useState(searchParams.get('q') || '');
+  const [sort, setSort] = useState<SortKey>('new');
+  const [bands, setBands] = useState<string[]>([]);
+  const [colors, setColors] = useState<string[]>([]);
+  const [occasions, setOccasions] = useState<string[]>([]);
+  const [fabrics, setFabrics] = useState<string[]>([]);
+  const [inStockOnly, setInStockOnly] = useState(false);
+  const [saleOnly, setSaleOnly] = useState(searchParams.get('sale') === '1');
+  const [filtersOpen, setFiltersOpen] = useState(false);
+
+  useEffect(() => setCartCount(getCart().length), []);
+  useEffect(() => setQuery(searchParams.get('q') || ''), [searchParams]);
 
   useEffect(() => {
-    const cart = JSON.parse(localStorage.getItem('cart') || '[]');
-    setCartCount(cart.length);
-  }, []);
-
-  useEffect(() => {
-    fetchProducts();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setLoading(true);
+    fetch(`/api/products?category=${category}`)
+      .then((r) => r.json())
+      .then((d) => d.success && setProducts(d.data))
+      .catch(() => {})
+      .finally(() => setLoading(false));
   }, [category]);
 
-  const fetchProducts = async () => {
-    try {
-      const res = await fetch(`/api/products?category=${category}`);
-      const data = await res.json();
-      if (data.success) {
-        setProducts(data.data);
+  // Colour options built from what's actually in stock in this collection
+  const colorOptions = useMemo(() => {
+    const set = new Map<string, string>();
+    products.forEach((p) => (p.colors || []).forEach((c) => set.set(c.toLowerCase(), c)));
+    return [...set.values()].sort();
+  }, [products]);
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const words = q.split(/\s+/).filter(Boolean);
+    let list = products.filter((p) => {
+      const stock = p.quantity || p.stock || 0;
+      if (inStockOnly && stock === 0) return false;
+      if (saleOnly && !(p.offer || (p.mrp && p.mrp > p.price))) return false;
+      if (bands.length) {
+        const ok = bands.some((id) => {
+          const b = PRICE_BANDS.find((x) => x.id === id)!;
+          return p.price >= b.min && p.price <= b.max;
+        });
+        if (!ok) return false;
       }
-    } catch (error) {
-      console.error('Error fetching products:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const getCategoryTitle = () => {
-    const titles: Record<string, string> = {
-      'all': 'All Sarees',
-      'linen': 'Linen Sarees',
-      'cotton': 'Cotton Sarees',
-      'jamdani': 'Jamdani Sarees',
-      'mysore-crepe': 'Mysore Crepe Sarees',
-    };
-    return titles[category] || 'Our Collection';
-  };
-
-  const getCategoryDescription = () => {
-    const descriptions: Record<string, string> = {
-      'all': 'Explore our complete collection of graceful sarees',
-      'linen': 'Breathable, comfortable linen sarees for everyday elegance',
-      'cotton': 'Soft, lightweight cotton sarees for all-day comfort',
-      'jamdani': 'Heritage weave with timeless elegance',
-      'mysore-crepe': 'Festive sophistication with luxurious drape',
-    };
-    return descriptions[category] || 'Handpicked for you';
-  };
-
-  const handleWhatsAppOrder = (product: Product) => {
-    const whatsappNumber = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER;
-    const message = encodeURIComponent(
-      `Hi! I'm interested in:\n\n${product.name}\nPrice: ₹${product.price}\nCategory: ${product.category}\n\nCould you provide more details?`
-    );
-    window.open(`https://wa.me/${whatsappNumber}?text=${message}`, '_blank');
-  };
-
-  const openProductModal = (product: Product) => {
-    setSelectedProduct(product);
-    setModalImageIndex(0);
-    setImageZoom(1);
-    document.body.style.overflow = 'hidden'; // Prevent background scroll
-  };
-
-  const closeProductModal = () => {
-    setSelectedProduct(null);
-    setImageZoom(1);
-    document.body.style.overflow = 'unset';
-  };
-
-  const nextProduct = () => {
-    if (!selectedProduct) return;
-    const currentIndex = products.findIndex(p => p._id === selectedProduct._id);
-    const nextIndex = (currentIndex + 1) % products.length;
-    setSelectedProduct(products[nextIndex]);
-    setModalImageIndex(0);
-    setImageZoom(1);
-  };
-
-  const prevProduct = () => {
-    if (!selectedProduct) return;
-    const currentIndex = products.findIndex(p => p._id === selectedProduct._id);
-    const prevIndex = (currentIndex - 1 + products.length) % products.length;
-    setSelectedProduct(products[prevIndex]);
-    setModalImageIndex(0);
-    setImageZoom(1);
-  };
-
-  const zoomIn = () => {
-    setImageZoom(prev => Math.min(prev + 0.5, 3));
-  };
-
-  const zoomOut = () => {
-    setImageZoom(prev => Math.max(prev - 0.5, 1));
-  };
-
-  const resetZoom = () => {
-    setImageZoom(1);
-  };
-
-  const addToCart = (product: Product) => {
-    const availableStock = product.quantity || product.stock || 0;
-    
-    if (availableStock === 0) {
-      alert('This product is out of stock');
-      return;
-    }
-
-    const cart = JSON.parse(localStorage.getItem('cart') || '[]');
-    const existingItem = cart.find((item: Product) => item._id === product._id);
-    
-    if (existingItem) {
-      // Check if adding one more exceeds stock
-      if (existingItem.quantity >= availableStock) {
-        alert(`Only ${availableStock} items available in stock`);
-        return;
+      if (fabrics.length && !fabrics.includes(p.category)) return false;
+      if (occasions.length && !(p.occasions || []).some((o) => occasions.includes(o))) return false;
+      if (colors.length) {
+        const pc = (p.colors || []).map((c) => c.toLowerCase());
+        if (!colors.some((c) => pc.some((x) => x.includes(c.toLowerCase())))) return false;
       }
-      existingItem.quantity += 1;
-    } else {
-      cart.push({ 
-        _id: product._id,
-        productCode: product.productCode,
-        name: product.name,
-        category: product.category,
-        price: product.price,
-        imageUrl: product.imageUrl,
-        quantity: 1,
-        stock: availableStock
-      });
-    }
-    
-    localStorage.setItem('cart', JSON.stringify(cart));
-    setCartCount(cart.length);
+      if (words.length) {
+        const hay = `${p.name} ${p.productCode} ${p.category} ${(p.colors || []).join(' ')} ${p.description || ''}`.toLowerCase();
+        if (!words.every((w) => hay.includes(w))) return false;
+      }
+      return true;
+    });
 
-    // Show confirmation and navigate to cart
-    if (confirm(`${product.name} added to cart!\n\nView cart now?`)) {
-      router.push('/cart');
-    }
+    const off = (p: ShopProduct) => (p.mrp && p.mrp > p.price ? (p.mrp - p.price) / p.mrp : 0);
+    list = [...list].sort((a, b) => {
+      // Sold-out items always sink to the bottom
+      const sa = (a.quantity || a.stock || 0) === 0 ? 1 : 0;
+      const sb = (b.quantity || b.stock || 0) === 0 ? 1 : 0;
+      if (sa !== sb) return sa - sb;
+      switch (sort) {
+        case 'low': return a.price - b.price;
+        case 'high': return b.price - a.price;
+        case 'popular': return (b.salesCount || 0) - (a.salesCount || 0);
+        case 'discount': return off(b) - off(a);
+        default: return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+      }
+    });
+    return list;
+  }, [products, query, sort, bands, colors, occasions, fabrics, inStockOnly, saleOnly]);
+
+  const activeFilterCount =
+    bands.length + colors.length + occasions.length + fabrics.length + (inStockOnly ? 1 : 0) + (saleOnly ? 1 : 0);
+  // Only offer occasion chips that at least one saree in this collection is tagged with
+  const occasionOptions = OCCASIONS.filter((o) => products.some((p) => (p.occasions || []).includes(o.id)));
+  const clearAll = () => {
+    setBands([]);
+    setColors([]);
+    setOccasions([]);
+    setFabrics([]);
+    setInStockOnly(false);
+    setSaleOnly(false);
+    setQuery('');
+    if (searchParams.get('q') || searchParams.get('sale')) router.replace(`/collections/${category}`);
   };
 
-  const nextImage = (productId: string, totalImages: number) => {
-    setCurrentImageIndex(prev => ({
-      ...prev,
-      [productId]: ((prev[productId] || 0) + 1) % totalImages
-    }));
-  };
+  const toggle = (list: string[], set: (v: string[]) => void, v: string) =>
+    set(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
-  const prevImage = (productId: string, totalImages: number) => {
-    setCurrentImageIndex(prev => ({
-      ...prev,
-      [productId]: ((prev[productId] || 0) - 1 + totalImages) % totalImages
-    }));
-  };
+  const Filters = (
+    <div className="space-y-6">
+      <div>
+        <h3 className="text-sm font-semibold text-heading mb-3">Price</h3>
+        {PRICE_BANDS.map((b) => (
+          <label key={b.id} className="flex items-center gap-2 py-1 text-sm text-burgundy-700 cursor-pointer">
+            <input type="checkbox" checked={bands.includes(b.id)} onChange={() => toggle(bands, setBands, b.id)} />
+            {b.label}
+          </label>
+        ))}
+      </div>
+      {category === 'all' && (
+        <div>
+          <h3 className="text-sm font-semibold text-heading mb-3">Fabric</h3>
+          {CATEGORIES.filter((c) => c.slug !== 'all').map((c) => (
+            <label key={c.slug} className="flex items-center gap-2 py-1 text-sm text-burgundy-700 cursor-pointer">
+              <input type="checkbox" checked={fabrics.includes(c.slug)} onChange={() => toggle(fabrics, setFabrics, c.slug)} />
+              {c.label}
+            </label>
+          ))}
+        </div>
+      )}
+      {occasionOptions.length > 0 && (
+        <div>
+          <h3 className="text-sm font-semibold text-heading mb-3">Occasion</h3>
+          {occasionOptions.map((o) => (
+            <label key={o.id} className="flex items-center gap-2 py-1 text-sm text-burgundy-700 cursor-pointer">
+              <input type="checkbox" checked={occasions.includes(o.id)} onChange={() => toggle(occasions, setOccasions, o.id)} />
+              {o.label}
+            </label>
+          ))}
+        </div>
+      )}
+      {colorOptions.length > 0 && (
+        <div>
+          <h3 className="text-sm font-semibold text-heading mb-3">Colour</h3>
+          <div className="flex flex-wrap gap-2">
+            {colorOptions.map((c) => (
+              <button
+                key={c}
+                onClick={() => toggle(colors, setColors, c)}
+                className={`px-3 py-1 rounded-full text-xs border ${
+                  colors.includes(c) ? 'bg-heading text-white border-heading' : 'bg-white text-burgundy-700 border-beige-300'
+                }`}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="space-y-2">
+        <label className="flex items-center gap-2 text-sm text-burgundy-700 cursor-pointer">
+          <input type="checkbox" checked={inStockOnly} onChange={(e) => setInStockOnly(e.target.checked)} />
+          In stock only
+        </label>
+        <label className="flex items-center gap-2 text-sm text-burgundy-700 cursor-pointer">
+          <input type="checkbox" checked={saleOnly} onChange={(e) => setSaleOnly(e.target.checked)} />
+          On sale
+        </label>
+      </div>
+      {activeFilterCount > 0 && (
+        <button onClick={clearAll} className="text-sm text-softgold-700 underline">
+          Clear all filters
+        </button>
+      )}
+    </div>
+  );
 
   return (
     <main className="min-h-screen bg-beige-50">
       <Navbar cartCount={cartCount} />
 
-      {/* Header */}
-      <section className="pt-28 lg:pt-32 pb-12 bg-gradient-to-br from-beige-50 via-beige-100 to-ivory-50 overflow-hidden">
+      <section className="pt-28 lg:pt-36 pb-10 bg-gradient-to-br from-beige-50 via-beige-100 to-ivory-50">
         <div className="container mx-auto px-4 lg:px-8 text-center">
           <FadeIn>
             <p className="text-sm uppercase tracking-[0.3em] text-softgold-600 font-medium mb-3">Our Collection</p>
-          </FadeIn>
-          <FadeIn delay={0.1}>
-            <h1 className="font-serif text-4xl md:text-5xl lg:text-6xl text-heading mb-4">
-              {getCategoryTitle()}
-            </h1>
-          </FadeIn>
-          <FadeIn delay={0.2}>
-            <p className="text-lg text-burgundy-600 max-w-2xl mx-auto">
-              {getCategoryDescription()}
-            </p>
+            <h1 className="font-serif text-4xl md:text-5xl lg:text-6xl text-heading mb-4">{meta.title}</h1>
+            <p className="text-lg text-burgundy-600 max-w-2xl mx-auto">{meta.desc}</p>
           </FadeIn>
         </div>
       </section>
 
-      {/* Category Filter */}
-      <section className="py-8 bg-white border-b border-beige-200">
-        <div className="container mx-auto px-4">
-          <div className="flex flex-wrap gap-4 justify-center">
-            {[
-              { slug: 'all', label: 'All' },
-              { slug: 'linen', label: 'Linen' },
-              { slug: 'cotton', label: 'Cotton' },
-              { slug: 'jamdani', label: 'Jamdani' },
-              { slug: 'mysore-crepe', label: 'Mysore Crepe' },
-            ].map((cat) => (
-              <Link
-                key={cat.slug}
-                href={`/collections/${cat.slug}`}
-                className={`px-6 py-2 rounded-full transition ${
-                  category === cat.slug
-                    ? 'bg-heading text-white'
-                    : 'bg-beige-100 text-beige-700 hover:bg-beige-200'
-                }`}
-              >
-                {cat.label}
-              </Link>
-            ))}
+      <section className="py-6 bg-white border-b border-beige-200">
+        <div className="container mx-auto px-4 flex flex-wrap gap-3 justify-center">
+          {CATEGORIES.map((cat) => (
+            <Link
+              key={cat.slug}
+              href={`/collections/${cat.slug}`}
+              className={`px-5 py-2 rounded-full text-sm transition ${
+                category === cat.slug ? 'bg-heading text-white' : 'bg-beige-100 text-beige-700 hover:bg-beige-200'
+              }`}
+            >
+              {cat.label}
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <section className="py-10">
+        <div className="container mx-auto px-4 lg:px-8">
+          {/* Toolbar */}
+          <div className="flex flex-wrap items-center gap-3 mb-6">
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-burgundy-400" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search sarees, colours, codes…"
+                className="w-full pl-9 pr-3 py-2.5 rounded-full border border-beige-300 bg-white text-sm focus:outline-none focus:border-heading"
+              />
+            </div>
+            <button
+              onClick={() => setFiltersOpen(true)}
+              className="lg:hidden flex items-center gap-2 px-4 py-2.5 rounded-full border border-beige-300 bg-white text-sm"
+            >
+              <SlidersHorizontal className="w-4 h-4" /> Filters{activeFilterCount ? ` (${activeFilterCount})` : ''}
+            </button>
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value as SortKey)}
+              className="px-4 py-2.5 rounded-full border border-beige-300 bg-white text-sm"
+              aria-label="Sort"
+            >
+              <option value="new">Newest first</option>
+              <option value="popular">Best sellers</option>
+              <option value="low">Price: low to high</option>
+              <option value="high">Price: high to low</option>
+              <option value="discount">Biggest discount</option>
+            </select>
+            <span className="text-sm text-burgundy-600">{visible.length} saree{visible.length === 1 ? '' : 's'}</span>
+          </div>
+
+          <div className="flex gap-8">
+            <aside className="hidden lg:block w-56 shrink-0">
+              <div className="sticky top-32 bg-white rounded-2xl p-5 shadow-sm">{Filters}</div>
+            </aside>
+
+            <div className="flex-1">
+              {loading ? (
+                <div className="text-center py-20">
+                  <div className="inline-block w-12 h-12 border-4 border-heading border-t-transparent rounded-full animate-spin" />
+                  <p className="mt-4 text-beige-600">Loading beautiful sarees...</p>
+                </div>
+              ) : visible.length === 0 ? (
+                <div className="text-center py-20">
+                  <p className="text-xl text-beige-600 mb-4">No sarees match your selection.</p>
+                  <button onClick={clearAll} className="text-softgold-600 underline">
+                    Clear filters
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6">
+                  {visible.map((p) => (
+                    <ProductCard key={p._id} product={p} onAdded={() => setCartCount(getCart().length)} />
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </section>
 
-      {/* Products Grid */}
-      <section className="py-16">
-        <div className="container mx-auto px-4">
-          {loading ? (
-            <div className="text-center py-20">
-              <div className="inline-block w-12 h-12 border-4 border-heading border-t-transparent rounded-full animate-spin"></div>
-              <p className="mt-4 text-beige-600">Loading beautiful sarees...</p>
+      {/* Mobile filter drawer */}
+      {filtersOpen && (
+        <div className="fixed inset-0 z-[70] lg:hidden">
+          <div className="absolute inset-0 bg-black/40" onClick={() => setFiltersOpen(false)} />
+          <div className="absolute bottom-0 inset-x-0 bg-white rounded-t-2xl p-6 max-h-[80vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-serif text-xl text-heading">Filters</h2>
+              <button onClick={() => setFiltersOpen(false)} aria-label="Close filters">
+                <X className="w-6 h-6" />
+              </button>
             </div>
-          ) : products.length === 0 ? (
-            <div className="text-center py-20">
-              <p className="text-xl text-beige-600 mb-4">No products available in this category yet.</p>
-              <Link href="/" className="text-softgold-600 hover:text-softgold-700 underline">
-                Explore other collections
-              </Link>
-            </div>
-          ) : (
-            <StaggerContainer className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8" staggerDelay={0.08}>
-              {products.map((product) => {
-                const availableStock = product.quantity || product.stock || 0;
-                const isOutOfStock = availableStock === 0;
-                const productImages = product.images && product.images.length > 0 ? product.images : [product.imageUrl];
-                const currentIndex = currentImageIndex[product._id] || 0;
-                const hasMultipleImages = productImages.length > 1;
-                
-                return (
-                <StaggerItem key={product._id}>
-                <motion.div
-                  className={`bg-white rounded-2xl overflow-hidden shadow-sm group ${isOutOfStock ? 'opacity-60' : ''}`}
-                  whileHover={{ y: -6, boxShadow: '0 20px 40px rgba(0,0,0,0.08)' }}
-                  transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-                >
-                  <div 
-                    className="relative h-80 bg-beige-100 overflow-hidden cursor-pointer"
-                    onClick={() => openProductModal(product)}
-                  >
-                    <Image
-                      src={productImages[currentIndex]}
-                      alt={product.name}
-                      fill
-                      className={`object-cover transition-transform duration-300 ${!isOutOfStock ? 'group-hover:scale-105' : 'blur-sm'}`}
-                      unoptimized
-                    />
-                    
-                    {/* Image Navigation for Multiple Images */}
-                    {hasMultipleImages && !isOutOfStock && (
-                      <>
-                        <button
-                          onClick={(e) => {
-                            e.preventDefault();
-                            prevImage(product._id, productImages.length);
-                          }}
-                          className="absolute left-2 top-1/2 -translate-y-1/2 bg-white/80 hover:bg-white p-2 rounded-full shadow-lg transition opacity-0 group-hover:opacity-100"
-                        >
-                          <ChevronLeft className="w-4 h-4 text-burgundy-900" />
-                        </button>
-                        <button
-                          onClick={(e) => {
-                            e.preventDefault();
-                            nextImage(product._id, productImages.length);
-                          }}
-                          className="absolute right-2 top-1/2 -translate-y-1/2 bg-white/80 hover:bg-white p-2 rounded-full shadow-lg transition opacity-0 group-hover:opacity-100"
-                        >
-                          <ChevronRight className="w-4 h-4 text-burgundy-900" />
-                        </button>
-                        
-                        {/* Image Indicators */}
-                        <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex gap-1">
-                          {productImages.map((_, idx) => (
-                            <button
-                              key={idx}
-                              onClick={(e) => {
-                                e.preventDefault();
-                                setCurrentImageIndex(prev => ({ ...prev, [product._id]: idx }));
-                              }}
-                              className={`w-2 h-2 rounded-full transition ${
-                                idx === currentIndex ? 'bg-white' : 'bg-white/50'
-                              }`}
-                            />
-                          ))}
-                        </div>
-                      </>
-                    )}
-                    
-                    {isOutOfStock && (
-                      <div className="absolute inset-0 bg-black/60 flex items-center justify-center backdrop-blur-sm">
-                        <span className="bg-red-600 text-white px-6 py-3 rounded-full font-bold text-lg shadow-lg">
-                          SOLD OUT
-                        </span>
-                      </div>
-                    )}
-                    {!isOutOfStock && availableStock > 0 && availableStock <= 5 && (
-                      <div className="absolute top-4 right-4">
-                        <span className="bg-orange-500 text-white px-3 py-1 rounded-full text-xs font-bold">
-                          Only {availableStock} left!
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                  <div className="p-6">
-                    <div 
-                      className="flex items-start justify-between mb-2 cursor-pointer"
-                      onClick={() => openProductModal(product)}
-                    >
-                      <h3 className="font-serif text-xl text-heading flex-grow hover:text-softgold-600 transition">{product.name}</h3>
-                      <span className="text-xs font-mono text-burgundy-600 bg-beige-100 px-2 py-1 rounded ml-2">
-                        #{product.productCode}
-                      </span>
-                    </div>
-                    {product.description && (
-                      <p className="text-sm text-burgundy-700 mb-3 line-clamp-2">{product.description}</p>
-                    )}
-                    {product.colors && product.colors.length > 0 && (
-                      <div className="mb-3">
-                        <p className="text-xs text-burgundy-600 mb-1">Available Colors:</p>
-                        <div className="flex gap-2 flex-wrap">
-                          {product.colors.map((color, idx) => (
-                            <span key={idx} className="text-xs bg-beige-100 text-burgundy-700 px-2 py-1 rounded">
-                              {color}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                    <div className="flex items-center justify-between mb-4">
-                      <span className="text-2xl font-semibold text-softgold-700">₹{product.price}</span>
-                      {!isOutOfStock && availableStock > 5 && (
-                        <span className="text-sm font-medium text-green-600">
-                          {availableStock} in stock
-                        </span>
-                      )}
-                      {isOutOfStock && (
-                        <span className="text-sm font-medium text-red-600">
-                          Out of Stock
-                        </span>
-                      )}
-                    </div>
-                    <button
-                      onClick={() => addToCart(product)}
-                      disabled={isOutOfStock}
-                      className={`w-full py-3 rounded-full font-medium transition flex items-center justify-center gap-2 ${
-                        !isOutOfStock
-                          ? 'bg-heading text-white hover:bg-burgundy-800'
-                          : 'bg-gray-300 text-gray-500 cursor-not-allowed'
-                      }`}
-                    >
-                      <ShoppingCart className="w-5 h-5" />
-                      {!isOutOfStock ? 'Add to Cart' : 'Sold Out'}
-                    </button>
-                  </div>
-                </motion.div>
-                </StaggerItem>
-              )})}
-            </StaggerContainer>
-          )}
+            {Filters}
+            <button
+              onClick={() => setFiltersOpen(false)}
+              className="mt-6 w-full py-3 rounded-full bg-heading text-white font-medium"
+            >
+              Show {visible.length} saree{visible.length === 1 ? '' : 's'}
+            </button>
+          </div>
         </div>
-      </section>
-
-      {/* Product Detail Modal */}
-      <AnimatePresence>
-      {selectedProduct && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 bg-black/80 z-[100] flex items-center justify-center p-4 overflow-y-auto"
-        >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9, y: 30 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.9, y: 30 }}
-            transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-            className="bg-white rounded-2xl max-w-6xl w-full max-h-[90vh] overflow-y-auto relative"
-          >
-            {/* Close Button */}
-            <button
-              onClick={closeProductModal}
-              className="absolute top-4 right-4 z-10 bg-white rounded-full p-2 shadow-lg hover:bg-gray-100 transition"
-            >
-              <X className="w-6 h-6 text-burgundy-900" />
-            </button>
-
-            {/* Navigation Buttons */}
-            <button
-              onClick={prevProduct}
-              className="absolute left-4 top-1/2 -translate-y-1/2 z-10 bg-white rounded-full p-3 shadow-lg hover:bg-gray-100 transition"
-            >
-              <ChevronLeft className="w-6 h-6 text-burgundy-900" />
-            </button>
-            <button
-              onClick={nextProduct}
-              className="absolute right-4 top-1/2 -translate-y-1/2 z-10 bg-white rounded-full p-3 shadow-lg hover:bg-gray-100 transition"
-            >
-              <ChevronRight className="w-6 h-6 text-burgundy-900" />
-            </button>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 p-8">
-              {/* Image Section */}
-              <div className="space-y-4">
-                {/* Main Image with Zoom */}
-                <div className="relative bg-beige-100 rounded-lg overflow-hidden" style={{ height: '500px' }}>
-                  <div 
-                    className="w-full h-full overflow-auto"
-                    style={{ cursor: imageZoom > 1 ? 'move' : 'default' }}
-                  >
-                    <Image
-                      src={(selectedProduct.images && selectedProduct.images.length > 0 
-                        ? selectedProduct.images 
-                        : [selectedProduct.imageUrl])[modalImageIndex]}
-                      alt={selectedProduct.name}
-                      width={800}
-                      height={800}
-                      className="w-full h-full object-contain transition-transform duration-300"
-                      style={{ transform: `scale(${imageZoom})` }}
-                      unoptimized
-                    />
-                  </div>
-
-                  {/* Zoom Controls */}
-                  <div className="absolute bottom-4 right-4 flex gap-2">
-                    <button
-                      onClick={zoomOut}
-                      disabled={imageZoom === 1}
-                      className="bg-white/90 p-2 rounded-full shadow-lg hover:bg-white transition disabled:opacity-50"
-                    >
-                      <ZoomOut className="w-5 h-5 text-burgundy-900" />
-                    </button>
-                    <button
-                      onClick={resetZoom}
-                      className="bg-white/90 p-2 rounded-full shadow-lg hover:bg-white transition"
-                    >
-                      <RotateCw className="w-5 h-5 text-burgundy-900" />
-                    </button>
-                    <button
-                      onClick={zoomIn}
-                      disabled={imageZoom === 3}
-                      className="bg-white/90 p-2 rounded-full shadow-lg hover:bg-white transition disabled:opacity-50"
-                    >
-                      <ZoomIn className="w-5 h-5 text-burgundy-900" />
-                    </button>
-                  </div>
-
-                  {/* Stock Badge */}
-                  {(selectedProduct.quantity || selectedProduct.stock || 0) === 0 && (
-                    <div className="absolute top-4 left-4">
-                      <span className="bg-red-600 text-white px-4 py-2 rounded-full font-bold shadow-lg">
-                        SOLD OUT
-                      </span>
-                    </div>
-                  )}
-                  {(selectedProduct.quantity || selectedProduct.stock || 0) > 0 && 
-                   (selectedProduct.quantity || selectedProduct.stock || 0) <= 5 && (
-                    <div className="absolute top-4 left-4">
-                      <span className="bg-orange-500 text-white px-3 py-1 rounded-full text-sm font-bold">
-                        Only {selectedProduct.quantity || selectedProduct.stock} left!
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                {/* Thumbnail Images */}
-                {((selectedProduct.images && selectedProduct.images.length > 1) || 
-                  (selectedProduct.imageUrl && selectedProduct.images)) && (
-                  <div className="grid grid-cols-4 gap-2">
-                    {(selectedProduct.images && selectedProduct.images.length > 0 
-                      ? selectedProduct.images 
-                      : [selectedProduct.imageUrl]
-                    ).map((img, idx) => (
-                      <button
-                        key={idx}
-                        onClick={() => {
-                          setModalImageIndex(idx);
-                          setImageZoom(1);
-                        }}
-                        className={`relative h-20 bg-beige-100 rounded-lg overflow-hidden border-2 transition ${
-                          idx === modalImageIndex ? 'border-softgold-600' : 'border-transparent hover:border-beige-300'
-                        }`}
-                      >
-                        <Image
-                          src={img}
-                          alt={`${selectedProduct.name} ${idx + 1}`}
-                          fill
-                          className="object-cover"
-                          unoptimized
-                        />
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Product Details Section */}
-              <div className="space-y-6">
-                <div>
-                  <div className="flex items-start justify-between mb-2">
-                    <h2 className="font-serif text-3xl text-heading">{selectedProduct.name}</h2>
-                    <span className="text-sm font-mono text-burgundy-600 bg-beige-100 px-3 py-1 rounded">
-                      #{selectedProduct.productCode}
-                    </span>
-                  </div>
-                  <p className="text-sm text-burgundy-600 capitalize">{selectedProduct.category} Saree</p>
-                </div>
-
-                <div className="text-4xl font-bold text-softgold-700">
-                  ₹{selectedProduct.price.toLocaleString()}
-                </div>
-
-                {selectedProduct.description && (
-                  <div>
-                    <h3 className="font-semibold text-burgundy-900 mb-2">Description</h3>
-                    <p className="text-burgundy-700 leading-relaxed">{selectedProduct.description}</p>
-                  </div>
-                )}
-
-                {selectedProduct.colors && selectedProduct.colors.length > 0 && (
-                  <div>
-                    <h3 className="font-semibold text-burgundy-900 mb-2">Available Colors</h3>
-                    <div className="flex gap-2 flex-wrap">
-                      {selectedProduct.colors.map((color, idx) => (
-                        <span 
-                          key={idx} 
-                          className="px-4 py-2 bg-beige-100 text-burgundy-700 rounded-lg font-medium"
-                        >
-                          {color}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <div>
-                  <h3 className="font-semibold text-burgundy-900 mb-2">Availability</h3>
-                  {(selectedProduct.quantity || selectedProduct.stock || 0) === 0 ? (
-                    <p className="text-red-600 font-medium">Out of Stock</p>
-                  ) : (selectedProduct.quantity || selectedProduct.stock || 0) <= 5 ? (
-                    <p className="text-orange-600 font-medium">
-                      Only {selectedProduct.quantity || selectedProduct.stock} left in stock
-                    </p>
-                  ) : (
-                    <p className="text-green-600 font-medium">
-                      {selectedProduct.quantity || selectedProduct.stock} in stock
-                    </p>
-                  )}
-                </div>
-
-                {/* Action Buttons */}
-                <div className="space-y-3 pt-4">
-                  <button
-                    onClick={() => {
-                      addToCart(selectedProduct);
-                      closeProductModal();
-                    }}
-                    disabled={(selectedProduct.quantity || selectedProduct.stock || 0) === 0}
-                    className={`w-full py-4 rounded-full font-semibold text-lg transition flex items-center justify-center gap-3 ${
-                      (selectedProduct.quantity || selectedProduct.stock || 0) > 0
-                        ? 'bg-heading text-white hover:bg-burgundy-800 shadow-lg'
-                        : 'bg-gray-300 text-gray-500 cursor-not-allowed'
-                    }`}
-                  >
-                    <ShoppingCart className="w-6 h-6" />
-                    {(selectedProduct.quantity || selectedProduct.stock || 0) > 0 ? 'Add to Cart' : 'Sold Out'}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </motion.div>
-        </motion.div>
       )}
-      </AnimatePresence>
 
       <Footer />
     </main>
+  );
+}
+
+export default function CollectionsPage() {
+  return (
+    <Suspense fallback={null}>
+      <CollectionsInner />
+    </Suspense>
   );
 }

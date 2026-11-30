@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import Razorpay from 'razorpay';
+import { quoteCart } from '@/lib/pricing';
 
 const razorpay = new Razorpay({
   key_id: process.env.RAZORPAY_KEY_ID!,
@@ -8,22 +9,26 @@ const razorpay = new Razorpay({
 
 export async function POST(request: NextRequest) {
   try {
-    const { amount, currency = 'INR', receipt } = await request.json();
+    const { items, couponCode, currency = 'INR', receipt } = await request.json();
 
-    if (!amount || amount <= 0) {
-      return NextResponse.json(
-        { success: false, error: 'Invalid amount' },
-        { status: 400 }
-      );
+    if (!Array.isArray(items) || items.length === 0) {
+      return NextResponse.json({ success: false, error: 'Cart is empty' }, { status: 400 });
     }
 
-    const options = {
-      amount: Math.round(amount * 100), // Razorpay expects amount in paise
+    // Amount is always computed on the server from current prices, live offers and coupon.
+    const quote = await quoteCart(items, couponCode);
+    if (quote.errors.length) {
+      return NextResponse.json({ success: false, error: quote.errors.join(' ') }, { status: 400 });
+    }
+    if (quote.total <= 0) {
+      return NextResponse.json({ success: false, error: 'Invalid amount' }, { status: 400 });
+    }
+
+    const order = await razorpay.orders.create({
+      amount: Math.round(quote.total * 100), // paise
       currency,
       receipt: receipt || `receipt_${Date.now()}`,
-    };
-
-    const order = await razorpay.orders.create(options);
+    });
 
     return NextResponse.json({
       success: true,
@@ -31,6 +36,7 @@ export async function POST(request: NextRequest) {
         id: order.id,
         amount: order.amount,
         currency: order.currency,
+        total: quote.total,
       },
     });
   } catch (error: any) {

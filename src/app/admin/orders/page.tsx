@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Package, DollarSign, TrendingUp, FileText, Eye, Check, X } from 'lucide-react';
+import AdminLogoutButton from '@/components/AdminLogoutButton';
 
 interface Order {
   _id: string;
@@ -14,9 +15,14 @@ interface Order {
   paymentMethod: string;
   paymentStatus: string;
   createdAt: string;
+  courierName?: string;
+  trackingNumber?: string;
+  trackingUrl?: string;
+  notes?: string;
   products: Array<{
     productCode: string;
     productName: string;
+    selectedColor?: string;
     quantity: number;
     price: number;
   }>;
@@ -33,8 +39,17 @@ export default function AdminOrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<'all' | 'pending' | 'confirmed' | 'delivered'>('all');
+  const [filter, setFilter] = useState<'all' | 'pending' | 'confirmed' | 'shipped' | 'delivered'>('all');
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [tracking, setTracking] = useState({ courierName: '', trackingNumber: '', trackingUrl: '' });
+
+  useEffect(() => {
+    setTracking({
+      courierName: selectedOrder?.courierName || '',
+      trackingNumber: selectedOrder?.trackingNumber || '',
+      trackingUrl: selectedOrder?.trackingUrl || '',
+    });
+  }, [selectedOrder]);
 
   useEffect(() => {
     fetchOrders();
@@ -72,11 +87,13 @@ export default function AdminOrdersPage() {
   };
 
   const updateOrderStatus = async (orderId: string, status: string) => {
+    if (status === 'shipped' && !tracking.trackingNumber && !confirm('No tracking number entered. Mark as shipped anyway?')) return;
     try {
       const res = await fetch(`/api/admin/orders/${orderId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status }),
+        // Tracking details are saved with the status so the "shipped" WhatsApp includes them
+        body: JSON.stringify({ status, ...tracking }),
       });
       
       if (res.ok) {
@@ -121,6 +138,7 @@ export default function AdminOrdersPage() {
             </Link>
             <h1 className="font-serif text-2xl text-heading">Orders & Sales Dashboard</h1>
           </div>
+          <AdminLogoutButton />
         </div>
       </nav>
 
@@ -200,7 +218,7 @@ export default function AdminOrdersPage() {
           <div className="flex items-center justify-between mb-6">
             <h2 className="font-serif text-2xl text-heading">Recent Orders</h2>
             <div className="flex gap-2">
-              {['all', 'pending', 'confirmed', 'delivered'].map((status) => (
+              {['all', 'pending', 'confirmed', 'shipped', 'delivered'].map((status) => (
                 <button
                   key={status}
                   onClick={() => setFilter(status as any)}
@@ -324,6 +342,14 @@ export default function AdminOrdersPage() {
                       <div>
                         <p className="text-burgundy-900 font-medium">{product.productName}</p>
                         <p className="text-burgundy-700">#{product.productCode} × {product.quantity}</p>
+                        {product.selectedColor && (
+                          <p className="text-xs">
+                            <span className="text-burgundy-500">Color: </span>
+                            <span className="inline-block bg-heading text-white px-2 py-0.5 rounded-full font-medium">
+                              {product.selectedColor}
+                            </span>
+                          </p>
+                        )}
                       </div>
                       <p className="text-burgundy-900 font-medium">₹{(product.price * product.quantity).toLocaleString()}</p>
                     </div>
@@ -335,9 +361,41 @@ export default function AdminOrdersPage() {
                 </div>
               </div>
 
+              {selectedOrder.notes && (
+                <p className="mb-4 text-sm bg-yellow-50 border border-yellow-200 text-yellow-900 rounded-lg p-3">{selectedOrder.notes}</p>
+              )}
+
+              {/* Shipping / tracking */}
+              <div className="mb-6">
+                <h3 className="font-medium text-burgundy-900 mb-2">Courier & tracking</h3>
+                <div className="grid sm:grid-cols-3 gap-2">
+                  <input
+                    value={tracking.courierName}
+                    onChange={(e) => setTracking({ ...tracking, courierName: e.target.value })}
+                    placeholder="Courier (e.g. DTDC)"
+                    className="border border-beige-300 rounded-lg px-3 py-2 text-sm"
+                  />
+                  <input
+                    value={tracking.trackingNumber}
+                    onChange={(e) => setTracking({ ...tracking, trackingNumber: e.target.value })}
+                    placeholder="AWB / tracking no."
+                    className="border border-beige-300 rounded-lg px-3 py-2 text-sm"
+                  />
+                  <input
+                    value={tracking.trackingUrl}
+                    onChange={(e) => setTracking({ ...tracking, trackingUrl: e.target.value })}
+                    placeholder="Tracking link (optional)"
+                    className="border border-beige-300 rounded-lg px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
               {/* Status Update */}
               <div>
-                <h3 className="font-medium text-burgundy-900 mb-2">Update Status</h3>
+                <h3 className="font-medium text-burgundy-900 mb-1">Update Status</h3>
+                <p className="text-xs text-burgundy-500 mb-2">
+                  Confirmed / shipped / delivered automatically sends the customer a WhatsApp update.
+                </p>
                 <div className="flex gap-2 flex-wrap">
                   {['pending', 'confirmed', 'shipped', 'delivered', 'cancelled'].map((status) => (
                     <button

@@ -7,19 +7,7 @@ export async function POST(request: NextRequest) {
   try {
     await dbConnect();
 
-    const body = await request.json();
-    const { password } = body;
-
-    // Simple password check
-    if (password !== process.env.ADMIN_PASSWORD) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Unauthorized',
-        },
-        { status: 401 }
-      );
-    }
+    // Auth is enforced by middleware.ts for this route.
 
     // Delete all orders
     const result = await Order.deleteMany({});

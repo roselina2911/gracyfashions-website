@@ -1,0 +1,7 @@
+# Netlify detects Next.js automatically; this just makes the settings explicit.
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[functions]
+  directory = "netlify/functions"

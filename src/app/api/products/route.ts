@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import dbConnect from '@/lib/mongodb';
 import Product from '@/models/Product';
+import { getLiveOffers, withOfferPricing } from '@/lib/pricing';
 
 export async function GET(request: NextRequest) {
   try {
@@ -9,6 +10,8 @@ export async function GET(request: NextRequest) {
     const searchParams = request.nextUrl.searchParams;
     const category = searchParams.get('category');
     const showAll = searchParams.get('showAll'); // For admin panel
+    // Admin screens need stored prices, not sale prices, so edits don't overwrite the base price
+    const raw = searchParams.get('raw') === 'true' || showAll === 'true';
 
     let query: any = {};
     
@@ -25,7 +28,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      data: products,
+      data: raw ? products : withOfferPricing(products, await getLiveOffers()),
     });
   } catch (error: any) {
     return NextResponse.json(

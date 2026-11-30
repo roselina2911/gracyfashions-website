@@ -40,18 +40,8 @@ export async function POST(request: NextRequest) {
 
     const formData = await request.formData();
     const file = formData.get('file') as File;
-    const password = formData.get('password') as string;
 
-    // Simple password check
-    if (password !== process.env.ADMIN_PASSWORD) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Unauthorized',
-        },
-        { status: 401 }
-      );
-    }
+    // Auth is enforced by middleware.ts for this route.
 
     if (!file) {
       return NextResponse.json(
