@@ -7,10 +7,7 @@
 Two named admin logins are configured via `.env.local` (see `ADMIN_USER_1`/`ADMIN_USER_1_HASH` and
 `ADMIN_USER_2`/`ADMIN_USER_2_HASH`):
 
-- `pramila`
-- `sharath`
-
-Passwords are not stored in this repository; ask the site owner.
+Usernames and passwords are not stored in this repository; ask the site owner.
 
 Login sets a secure, httpOnly session cookie (8 hour expiry) that `middleware.ts` checks on every
 `/admin/*` page and every admin-only API route (product create/edit/delete, order management,

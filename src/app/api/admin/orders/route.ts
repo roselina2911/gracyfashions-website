@@ -12,7 +12,7 @@ import Razorpay from 'razorpay';
 async function verifyRazorpayPayment(paymentId: string, expectedRupees: number): Promise<boolean> {
   try {
     const rzp = new Razorpay({
-      key_id: process.env.RAZORPAY_KEY_ID!,
+      key_id: (process.env.RAZORPAY_KEY_ID || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID)!, // public key id; either name works
       key_secret: process.env.RAZORPAY_KEY_SECRET!,
     });
     const payment: any = await rzp.payments.fetch(paymentId);

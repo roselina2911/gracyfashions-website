@@ -3,7 +3,7 @@ import Razorpay from 'razorpay';
 import { quoteCart } from '@/lib/pricing';
 
 const razorpay = new Razorpay({
-  key_id: process.env.RAZORPAY_KEY_ID!,
+  key_id: (process.env.RAZORPAY_KEY_ID || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID)!, // public key id; either name works
   key_secret: process.env.RAZORPAY_KEY_SECRET!,
 });
 
