@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { CheckCircle, Home, Package, Instagram } from 'lucide-react';
+import { CheckCircle, Home, Package, Instagram, Printer } from 'lucide-react';
+import { BUSINESS } from '@/lib/business';
+import { track } from '@/lib/tracking';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 
@@ -26,6 +28,10 @@ interface OrderDetails {
     subtotal: number;
   }>;
   totalAmount: number;
+  couponCode?: string;
+  discountAmount?: number;
+  createdAt?: string;
+  razorpayPaymentId?: string;
   paymentMethod: string;
 }
 
@@ -35,7 +41,13 @@ export default function OrderSuccessPage() {
   useEffect(() => {
     const stored = localStorage.getItem('lastOrder');
     if (stored) {
-      setOrderDetails(JSON.parse(stored));
+      const o = JSON.parse(stored);
+      setOrderDetails(o);
+      track('purchase', {
+        orderNumber: o.orderNumber,
+        value: o.totalAmount,
+        items: (o.products || []).map((p: any) => ({ id: p.productId || p.productCode, name: p.productName, price: p.price, quantity: p.quantity })),
+      });
       // Clear after reading
       localStorage.removeItem('lastOrder');
     }
@@ -65,14 +77,19 @@ export default function OrderSuccessPage() {
             <div className="border-t border-beige-200 pt-8">
               {/* Invoice Header */}
               <div className="mb-8">
-                <div className="flex justify-between items-start mb-4">
+                <div className="flex justify-between items-start mb-4 gap-4">
                   <div>
                     <h2 className="font-serif text-3xl text-heading mb-2">Invoice</h2>
                     <p className="text-burgundy-700">Order #{orderDetails.orderNumber}</p>
+                    <p className="text-sm text-burgundy-600">
+                      Date: {new Date(orderDetails.createdAt || Date.now()).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                    </p>
                   </div>
-                  <div className="text-right">
-                    <p className="font-serif text-2xl text-heading">GracyFashions</p>
-                    <p className="text-sm text-burgundy-700">Premium Sarees</p>
+                  <div className="text-right text-sm text-burgundy-700">
+                    <p className="font-serif text-2xl text-heading">{BUSINESS.name}</p>
+                    {BUSINESS.legalName && <p>{BUSINESS.legalName}</p>}
+                    <p>{BUSINESS.address || BUSINESS.city}</p>
+                    <p>{BUSINESS.phone} · {BUSINESS.email}</p>
                   </div>
                 </div>
               </div>
@@ -134,8 +151,14 @@ export default function OrderSuccessPage() {
                   <div className="space-y-2">
                     <div className="flex justify-between text-burgundy-700">
                       <span>Subtotal:</span>
-                      <span>₹{orderDetails.totalAmount.toLocaleString()}</span>
+                      <span>₹{(orderDetails.totalAmount + (orderDetails.discountAmount || 0)).toLocaleString()}</span>
                     </div>
+                    {(orderDetails.discountAmount || 0) > 0 && (
+                      <div className="flex justify-between text-green-700">
+                        <span>Coupon{orderDetails.couponCode ? ` (${orderDetails.couponCode})` : ''}:</span>
+                        <span>−₹{(orderDetails.discountAmount || 0).toLocaleString()}</span>
+                      </div>
+                    )}
                     <div className="flex justify-between text-burgundy-700">
                       <span>Shipping:</span>
                       <span className="text-green-600">Free</span>
@@ -148,9 +171,22 @@ export default function OrderSuccessPage() {
                   
                   <div className="mt-4 p-3 bg-blue-50 rounded-lg">
                     <p className="text-sm text-blue-700">
-                      <strong>Payment Method:</strong> {orderDetails.paymentMethod === 'cod' ? 'Cash on Delivery' : 'Online Payment'}
+                      <strong>Payment:</strong> Paid online (Razorpay)
+                      {orderDetails.razorpayPaymentId && <span className="block text-xs mt-1">Payment ID: {orderDetails.razorpayPaymentId}</span>}
                     </p>
                   </div>
+                  {!BUSINESS.gstRegistered && (
+                    <p className="text-xs text-burgundy-500 mt-3">
+                      {BUSINESS.name} is not registered under GST; no GST has been charged on this invoice.
+                    </p>
+                  )}
+                  <p className="text-xs text-burgundy-500 mt-1">All sales are final: no returns or exchanges.</p>
+                  <button
+                    onClick={() => window.print()}
+                    className="print:hidden mt-4 inline-flex items-center gap-2 border-2 border-heading text-heading px-5 py-2 rounded-full hover:bg-beige-50 transition text-sm font-medium"
+                  >
+                    <Printer className="w-4 h-4" /> Print / Save as PDF
+                  </button>
                 </div>
               </div>
             </div>
@@ -164,7 +200,7 @@ export default function OrderSuccessPage() {
         </div>
 
         {/* Instagram Follow Section with QR Code */}
-        <div className="bg-gradient-to-br from-purple-50 to-pink-50 rounded-2xl shadow-sm p-8 mb-6 border border-purple-200">
+        <div className="print:hidden bg-gradient-to-br from-purple-50 to-pink-50 rounded-2xl shadow-sm p-8 mb-6 border border-purple-200">
           <div className="text-center mb-6">
             <h2 className="font-serif text-3xl text-heading mb-2">Follow Us on Instagram! ✨</h2>
             <p className="text-burgundy-700">Stay updated with new arrivals, exclusive offers & styling tips</p>
@@ -203,7 +239,7 @@ export default function OrderSuccessPage() {
         </div>
 
         {/* Action Buttons */}
-        <div className="flex gap-4 justify-center flex-wrap">
+        <div className="print:hidden flex gap-4 justify-center flex-wrap">
           <Link
             href="/"
             className="inline-flex items-center gap-2 bg-heading text-white px-8 py-3 rounded-full hover:bg-burgundy-800 transition font-medium"

@@ -37,6 +37,8 @@ export interface IOrder {
   trackingNumber?: string;
   trackingUrl?: string;
   statusHistory?: { status: string; at: Date }[];
+  attribution?: { utmSource?: string; utmMedium?: string; utmCampaign?: string; utmContent?: string; referrer?: string; landingPage?: string };
+  visitorId?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -175,6 +177,15 @@ const OrderSchema = new Schema<IOrder>(
       type: [{ status: String, at: Date }],
       default: [],
     },
+    attribution: {
+      utmSource: String,
+      utmMedium: String,
+      utmCampaign: String,
+      utmContent: String,
+      referrer: String,
+      landingPage: String,
+    },
+    visitorId: String,
   },
   {
     timestamps: true,

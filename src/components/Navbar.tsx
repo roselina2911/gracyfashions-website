@@ -159,12 +159,12 @@ export default function Navbar({ cartCount }: NavbarProps) {
                 </AnimatePresence>
               </div>
 
-              <a href="#about" className="relative text-burgundy-700 hover:text-heading transition-colors text-sm uppercase tracking-widest font-medium group">
+              <a href="/about" className="relative text-burgundy-700 hover:text-heading transition-colors text-sm uppercase tracking-widest font-medium group">
                 About
                 <motion.span className="absolute -bottom-1 left-0 right-0 h-0.5 bg-softgold-500 origin-left" initial={{ scaleX: 0 }} whileHover={{ scaleX: 1 }} transition={{ duration: 0.3 }} />
               </a>
 
-              <a href="#contact" className="relative text-burgundy-700 hover:text-heading transition-colors text-sm uppercase tracking-widest font-medium group">
+              <a href="/contact" className="relative text-burgundy-700 hover:text-heading transition-colors text-sm uppercase tracking-widest font-medium group">
                 Contact
                 <motion.span className="absolute -bottom-1 left-0 right-0 h-0.5 bg-softgold-500 origin-left" initial={{ scaleX: 0 }} whileHover={{ scaleX: 1 }} transition={{ duration: 0.3 }} />
               </a>
@@ -287,6 +287,8 @@ export default function Navbar({ cartCount }: NavbarProps) {
                     { href: loggedIn ? '/account' : '/login', label: loggedIn ? 'My Account & Orders' : 'Login' },
                     { href: '/wishlist', label: 'Wishlist' },
                     { href: '/track-order', label: 'Track Order' },
+                    { href: '/about', label: 'About Us' },
+                    { href: '/contact', label: 'Contact Us' },
                   ].map((link, i) => (
                     <motion.div
                       key={link.href}

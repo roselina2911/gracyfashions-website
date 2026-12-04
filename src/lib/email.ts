@@ -39,7 +39,7 @@ function buildInvoiceHtml(order: IOrder): string {
         <tbody>${rows}</tbody>
       </table>
       <p style="font-size:18px;"><strong>Total: ₹${order.totalAmount}</strong></p>
-      <p>Payment method: ${order.paymentMethod === 'cod' ? 'Cash on Delivery' : 'Online Payment'}</p>
+      <p>Payment: ${order.paymentStatus === 'paid' ? 'Paid online' : 'Online payment (being confirmed)'}</p>
       <p>Shipping to: ${order.shippingAddress.address}, ${order.shippingAddress.city}, ${order.shippingAddress.state} - ${order.shippingAddress.pincode}</p>
       <p style="margin-top:24px;color:#8a6d3b;">We'll notify you once your order ships. Thank you for shopping with Gracy Fashions!</p>
     </div>

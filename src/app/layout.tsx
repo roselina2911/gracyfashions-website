@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Inter, Playfair_Display, Cormorant_Garamond } from "next/font/google";
 import "./globals.css";
+import Analytics from "@/components/Analytics";
+import { siteUrl } from "@/lib/site";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -19,6 +21,11 @@ const cormorant = Cormorant_Garamond({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl()),
+  // Google Search Console: paste the code from the "HTML tag" verification method
+  verification: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION
+    ? { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION }
+    : undefined,
   title: "GracyFashions - Graceful, Comfortable Sarees",
   description: "Premium-quality sarees at reasonable prices. Linen, Mul Cotton, Mysore Crepe, Jamdani, and Viscose sarees directly from manufacturers.",
   keywords: ["sarees", "linen sarees", "cotton sarees", "jamdani", "mysore crepe", "online sarees", "gracyfashions"],
@@ -38,6 +45,7 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <body className={`${inter.variable} ${playfair.variable} ${cormorant.variable} antialiased`}>
         {children}
+        <Analytics />
       </body>
     </html>
   );

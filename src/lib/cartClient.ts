@@ -1,3 +1,4 @@
+import { track } from '@/lib/tracking';
 // Browser-side cart & wishlist helpers (localStorage). Safe to import only from client components.
 
 export interface CartLine {
@@ -148,6 +149,9 @@ export function addToCart(product: ShopProduct, chosenColor?: string | null, qty
     });
   }
   saveCart(cart);
+  track('add_to_cart', {
+    items: [{ id: product._id, name: product.name, category: product.category, price: product.price, quantity: qty }],
+  });
   return { ok: true };
 }
 

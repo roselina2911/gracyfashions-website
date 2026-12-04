@@ -3,9 +3,10 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CreditCard, Wallet, ArrowLeft, Tag, X } from 'lucide-react';
+import { CreditCard, ArrowLeft, Tag, X } from 'lucide-react';
 import { motion } from 'framer-motion';
 import Navbar from '@/components/Navbar';
+import { track } from '@/lib/tracking';
 import { FadeIn } from '@/components/animations';
 import { refreshCartPrices } from '@/lib/cartClient';
 
@@ -31,7 +32,7 @@ export default function CheckoutPage() {
     state: '',
     pincode: '',
   });
-  const [paymentMethod, setPaymentMethod] = useState<'cod' | 'online'>('online');
+  const paymentMethod = 'online' as const; // online payment only (no COD)
   const [whatsappOptIn, setWhatsappOptIn] = useState(true);
 
   // Logged-in customers: fill in their saved details
@@ -133,94 +134,14 @@ export default function CheckoutPage() {
       whatsappOptIn,
     };
     localStorage.setItem('orderData', JSON.stringify(orderData));
+    track('begin_checkout', {
+      value: getFinalTotal(),
+      items: cartItems.map((i) => ({ id: i._id, name: i.name, category: i.category, price: i.price, quantity: i.quantity })),
+    });
 
     setTimeout(() => {
-      if (paymentMethod === 'online') {
-        router.push('/payment');
-      } else {
-        completeOrder();
-      }
+      router.push('/payment');
     }, 500);
-  };
-
-  const completeOrder = async () => {
-    try {
-      const orderPayload = {
-        customerName: formData.name,
-        customerPhone: formData.phone,
-        customerEmail: formData.email,
-        shippingAddress: {
-          address: formData.address,
-          city: formData.city,
-          state: formData.state,
-          pincode: formData.pincode
-        },
-        products: cartItems.map(item => ({
-          productId: item._id,
-          productCode: item.productCode,
-          productName: item.name,
-          category: item.category || 'all',
-          selectedColor: item.selectedColor,
-          quantity: item.quantity,
-          price: item.price,
-          subtotal: item.price * item.quantity
-        })),
-        totalAmount: getFinalTotal(),
-        couponCode: appliedCoupon?.code,
-        discountAmount: appliedCoupon?.discountAmount || 0,
-        paymentMethod,
-        whatsappOptIn,
-        paymentStatus: 'pending',
-        status: 'pending'
-      };
-
-      const response = await fetch('/api/admin/orders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(orderPayload),
-      });
-
-      const data = await response.json();
-
-      if (data.success) {
-        const orderForInvoice = {
-          orderNumber: data.data.orderNumber,
-          customerName: formData.name,
-          customerPhone: formData.phone,
-          customerEmail: formData.email,
-          shippingAddress: {
-            address: formData.address,
-            city: formData.city,
-            state: formData.state,
-            pincode: formData.pincode
-          },
-          products: cartItems.map(item => ({
-            productCode: item.productCode,
-            productName: item.name,
-            selectedColor: item.selectedColor,
-            quantity: item.quantity,
-            price: item.price,
-            subtotal: item.price * item.quantity
-          })),
-          totalAmount: data.data.totalAmount,
-          couponCode: data.data.couponCode,
-          discountAmount: data.data.discountAmount || 0,
-          paymentMethod: paymentMethod
-        };
-
-        localStorage.setItem('lastOrder', JSON.stringify(orderForInvoice));
-        localStorage.removeItem('cart');
-        localStorage.removeItem('orderData');
-        router.push('/order-success');
-      } else {
-        alert(data.error || 'Failed to place order. Please try again.');
-        setLoading(false);
-      }
-    } catch (error) {
-      console.error('Error placing order:', error);
-      alert('Failed to place order. Please try again.');
-      setLoading(false);
-    }
   };
 
   if (cartItems.length === 0) {
@@ -306,34 +227,16 @@ export default function CheckoutPage() {
                     <input
                       type="radio" name="payment" value="online"
                       checked={paymentMethod === 'online'}
-                      onChange={() => setPaymentMethod('online')}
+                      readOnly
                       className="w-5 h-5 text-softgold-600 accent-softgold-600"
                     />
                     <CreditCard className="w-6 h-6 text-softgold-600" />
                     <div className="flex-grow">
                       <p className="font-medium text-burgundy-900">Online Payment</p>
-                      <p className="text-sm text-burgundy-600">Pay securely via UPI, Card, or Net Banking (Razorpay)</p>
+                      <p className="text-sm text-burgundy-600">Pay securely via UPI, Card, Net Banking or Wallet (Razorpay)</p>
                     </div>
                   </motion.label>
 
-                  <motion.label
-                    whileHover={{ scale: 1.01 }}
-                    whileTap={{ scale: 0.99 }}
-                    className={`flex items-center gap-4 p-4 border-2 rounded-xl cursor-pointer transition-all ${
-                    paymentMethod === 'cod' ? 'border-softgold-500 bg-softgold-50' : 'border-beige-200 hover:border-beige-300'
-                  }`}>
-                    <input
-                      type="radio" name="payment" value="cod"
-                      checked={paymentMethod === 'cod'}
-                      onChange={() => setPaymentMethod('cod')}
-                      className="w-5 h-5 text-softgold-600 accent-softgold-600"
-                    />
-                    <Wallet className="w-6 h-6 text-softgold-600" />
-                    <div className="flex-grow">
-                      <p className="font-medium text-burgundy-900">Cash on Delivery</p>
-                      <p className="text-sm text-burgundy-600">Pay when you receive the order</p>
-                    </div>
-                  </motion.label>
                 </div>
               </div>
             </div>
@@ -424,8 +327,13 @@ export default function CheckoutPage() {
                   disabled={loading}
                   className="w-full mt-6 bg-heading text-white py-4 rounded-full hover:bg-burgundy-800 transition font-medium text-lg disabled:opacity-50"
                 >
-                  {loading ? 'Processing...' : paymentMethod === 'online' ? 'Proceed to Payment' : 'Place Order'}
+                  {loading ? 'Processing...' : 'Proceed to Payment'}
                 </button>
+                <p className="text-xs text-burgundy-600 text-center mt-3">
+                  By placing this order you agree to our{' '}
+                  <Link href="/terms" className="underline">Terms</Link> and{' '}
+                  <Link href="/refund-policy" className="underline">no-return policy</Link>. All sales are final.
+                </p>
 
                 <Link
                   href="/cart"

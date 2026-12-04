@@ -195,6 +195,13 @@ GF002,Example Cotton Saree,cotton,1800,1200,20,"Pink,Yellow",https://drive.googl
               <Tag className="w-5 h-5" />
               WhatsApp
             </Link>
+            <Link
+              href="/admin/analytics"
+              className="flex items-center gap-2 bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition font-medium"
+            >
+              <Tag className="w-5 h-5" />
+              Analytics
+            </Link>
             <AdminLogoutButton />
           </div>
         </div>

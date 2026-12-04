@@ -4,8 +4,9 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft, ChevronRight, Minus, Plus, Share2, ShoppingBag, ShoppingCart, Truck, ShieldCheck, RotateCcw, MessageCircle, Clock, Bell } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Minus, Plus, Share2, ShoppingBag, ShoppingCart, Truck, ShieldCheck, BadgeCheck, MessageCircle, Clock, Bell } from 'lucide-react';
 import Navbar from '@/components/Navbar';
+import { track } from '@/lib/tracking';
 import Footer from '@/components/Footer';
 import ProductCard, { WishlistButton, discountPercent } from '@/components/ProductCard';
 import { useCountdown } from '@/components/OfferBar';
@@ -29,8 +30,8 @@ const OCCASION_LABELS: Record<string, string> = {
 
 function deliveryWindow() {
   const fmt = (d: Date) => d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
-  const from = new Date(Date.now() + 4 * 86400000);
-  const to = new Date(Date.now() + 7 * 86400000);
+  const from = new Date(Date.now() + 3 * 86400000);
+  const to = new Date(Date.now() + 5 * 86400000);
   return `${fmt(from)} – ${fmt(to)}`;
 }
 
@@ -59,6 +60,7 @@ export default function ProductDetail({ product }: { product: ShopProduct }) {
     setCartCount(getCart().length);
     const before = getRecentlyViewed().filter((id) => id !== product._id).slice(0, 8);
     trackRecentlyViewed(product._id);
+    track('view_item', { items: [{ id: product._id, name: product.name, category: product.category, price: product.price }] });
 
     fetch(`/api/products/recommendations?category=${product.category}&exclude=${product._id}&limit=4`)
       .then((r) => r.json())
@@ -131,7 +133,7 @@ export default function ProductDetail({ product }: { product: ShopProduct }) {
       setPinMsg('Please enter a valid 6-digit pincode.');
       return;
     }
-    setPinMsg(`Free delivery to ${pincode} by ${deliveryWindow()}. Cash on Delivery available.`);
+    setPinMsg(`Free delivery to ${pincode} by ${deliveryWindow()}.`);
   };
 
   return (
@@ -365,9 +367,14 @@ export default function ProductDetail({ product }: { product: ShopProduct }) {
                 <ShieldCheck className="w-5 h-5 mx-auto mb-1 text-softgold-600" /> Secure payment
               </div>
               <div className="bg-white rounded-xl p-3 border border-beige-200">
-                <RotateCcw className="w-5 h-5 mx-auto mb-1 text-softgold-600" /> COD available
+                <BadgeCheck className="w-5 h-5 mx-auto mb-1 text-softgold-600" /> Direct from makers
               </div>
             </div>
+
+            <p className="text-xs text-burgundy-600 -mt-5 mb-6">
+              All sales are final: no returns or exchanges.{' '}
+              <Link href="/refund-policy" className="underline hover:text-heading">See policy</Link>
+            </p>
 
             {(product.occasions || []).length > 0 && (
               <p className="text-sm text-burgundy-700 mb-4">

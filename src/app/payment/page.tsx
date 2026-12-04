@@ -8,6 +8,7 @@ import { ArrowLeft, Shield, ChevronRight, CreditCard, Smartphone, Wallet, Landma
 import { motion } from 'framer-motion';
 import { FadeIn } from '@/components/animations';
 import Script from 'next/script';
+import { track, getAttribution, visitorId } from '@/lib/tracking';
 
 interface CartItem {
   _id: string;
@@ -115,42 +116,9 @@ export default function PaymentPage() {
     });
   }, []);
 
-  const saveOrder = useCallback(async (
-    orderData: OrderData,
-    paymentStatus: 'paid' | 'pending' | 'failed',
-    razorpayPaymentId?: string,
-    razorpayOrderId?: string
-  ) => {
-    const orderPayload = {
-      customerName: orderData.customerDetails.name,
-      customerPhone: orderData.customerDetails.phone,
-      customerEmail: orderData.customerDetails.email,
-      shippingAddress: {
-        address: orderData.customerDetails.address,
-        city: orderData.customerDetails.city,
-        state: orderData.customerDetails.state,
-        pincode: orderData.customerDetails.pincode,
-      },
-      products: orderData.cartItems.map((item) => ({
-        productId: item._id,
-        productCode: item.productCode,
-        productName: item.name,
-        category: 'all',
-        selectedColor: item.selectedColor,
-        quantity: item.quantity,
-        price: item.price,
-        subtotal: item.price * item.quantity,
-      })),
-      totalAmount: orderData.total,
-      couponCode: orderData.couponCode,
-      discountAmount: orderData.discountAmount || 0,
-      paymentMethod: 'online',
-      whatsappOptIn: orderData.whatsappOptIn !== false,
-      paymentStatus,
-      razorpayOrderId: razorpayOrderId || '',
-      razorpayPaymentId: razorpayPaymentId || '',
-      status: paymentStatus === 'paid' ? 'confirmed' : 'pending',
-    };
+  // The server builds the order from the details saved when payment started.
+  const saveOrder = useCallback(async (razorpayPaymentId: string, razorpayOrderId: string) => {
+    const orderPayload = { razorpayOrderId, razorpayPaymentId };
 
     const response = await fetch('/api/admin/orders', {
       method: 'POST',
@@ -184,6 +152,10 @@ export default function PaymentPage() {
             selectedColor: item.selectedColor,
           })),
           couponCode: orderData.couponCode,
+          customer: orderData.customerDetails,
+          whatsappOptIn: orderData.whatsappOptIn !== false,
+          attribution: getAttribution(),
+          visitorId: visitorId(),
           receipt: `gf_${Date.now()}`,
         }),
       });
@@ -226,34 +198,21 @@ export default function PaymentPage() {
             const verifyResult = await verifyResponse.json();
 
             if (verifyResult.success) {
-              const saveResult = await saveOrder(
-                orderData,
-                'paid',
-                response.razorpay_payment_id,
-                response.razorpay_order_id
-              );
+              const saveResult = await saveOrder(response.razorpay_payment_id, response.razorpay_order_id);
 
               if (saveResult.success) {
+                const o = saveResult.data;
                 const orderForInvoice = {
-                  orderNumber: saveResult.data.orderNumber,
-                  customerName: orderData.customerDetails.name,
-                  customerPhone: orderData.customerDetails.phone,
-                  customerEmail: orderData.customerDetails.email,
-                  shippingAddress: {
-                    address: orderData.customerDetails.address,
-                    city: orderData.customerDetails.city,
-                    state: orderData.customerDetails.state,
-                    pincode: orderData.customerDetails.pincode,
-                  },
-                  products: orderData.cartItems.map((item) => ({
-                    productCode: item.productCode,
-                    productName: item.name,
-                    selectedColor: item.selectedColor,
-                    quantity: item.quantity,
-                    price: item.price,
-                    subtotal: item.price * item.quantity,
-                  })),
-                  totalAmount: saveResult.data.totalAmount,
+                  orderNumber: o.orderNumber,
+                  createdAt: o.createdAt,
+                  customerName: o.customerName,
+                  customerPhone: o.customerPhone,
+                  customerEmail: o.customerEmail,
+                  shippingAddress: o.shippingAddress,
+                  products: o.products,
+                  totalAmount: o.totalAmount,
+                  couponCode: o.couponCode,
+                  discountAmount: o.discountAmount || 0,
                   paymentMethod: 'online',
                   razorpayPaymentId: response.razorpay_payment_id,
                 };
@@ -263,7 +222,8 @@ export default function PaymentPage() {
                 localStorage.removeItem('orderData');
                 router.push('/order-success');
               } else {
-                setError('Payment successful but order saving failed. Please contact support.');
+                setError(saveResult.error || 'Payment received but the order is still being saved. Please check Track Order in a few minutes, or contact us with your payment ID.');
+                localStorage.removeItem('cart');
                 setProcessing(false);
               }
             } else {
@@ -286,6 +246,10 @@ export default function PaymentPage() {
       rzp.on('payment.failed', function (response: { error?: { description?: string } }) {
         setError(response.error?.description || 'Payment failed. Please try again.');
         setProcessing(false);
+      });
+      track('add_payment_info', {
+        value: orderResult.data.total,
+        items: orderData.cartItems.map((i) => ({ id: i._id, name: i.name, price: i.price, quantity: i.quantity })),
       });
       rzp.open();
     } catch {

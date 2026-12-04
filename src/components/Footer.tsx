@@ -57,6 +57,9 @@ export default function Footer() {
                   { href: '/', label: 'Home' },
                   { href: '/collections/all', label: 'All Collections' },
                   { href: '/cart', label: 'Shopping Cart' },
+                  { href: '/track-order', label: 'Track Order' },
+                  { href: '/about', label: 'About Us' },
+                  { href: '/contact', label: 'Contact Us' },
                 ].map((link) => (
                   <li key={link.href}>
                     <Link href={link.href} className="text-beige-300 hover:text-white transition-colors text-sm inline-block hover:translate-x-1 transform duration-200">
@@ -130,6 +133,18 @@ export default function Footer() {
             <p className="text-beige-400 text-xs">
               &copy; {new Date().getFullYear()} GracyFashions. All rights reserved.
             </p>
+            <nav className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs">
+              {[
+                { href: '/privacy-policy', label: 'Privacy Policy' },
+                { href: '/terms', label: 'Terms & Conditions' },
+                { href: '/refund-policy', label: 'Cancellation & Refunds' },
+                { href: '/shipping-policy', label: 'Shipping Policy' },
+              ].map((l) => (
+                <Link key={l.href} href={l.href} className="text-beige-400 hover:text-white transition-colors">
+                  {l.label}
+                </Link>
+              ))}
+            </nav>
             <motion.div
               className="flex items-center gap-1 text-beige-400 text-xs"
               initial={{ opacity: 0 }}

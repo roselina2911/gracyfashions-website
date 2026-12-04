@@ -20,6 +20,7 @@ function requiresAdminSession(pathname: string, method: string): boolean {
   if (pathname === '/api/admin/offers' || pathname.match(/^\/api\/admin\/offers\/[^/]+$/)) return true;
   if (pathname === '/api/admin/reviews' || pathname.match(/^\/api\/admin\/reviews\/[^/]+$/)) return true;
   if (pathname === '/api/admin/messages') return true;
+  if (pathname === '/api/admin/analytics') return true;
 
   return false;
 }

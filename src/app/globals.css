@@ -164,3 +164,8 @@ html {
 ::-webkit-scrollbar-thumb:hover {
   background: #c9b79c;
 }
+
+/* Invoice printing: only the invoice, no site header/footer */
+@media print {
+  header, nav, footer { display: none !important; }
+}
